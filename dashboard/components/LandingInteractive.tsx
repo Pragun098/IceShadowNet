@@ -4,6 +4,29 @@ import React, { useEffect, useState } from "react";
 import { withBasePath } from "../lib/basePath";
 import { FigureCard } from "./FigureCard";
 
+export interface IceMapEntry {
+  stripId: number;
+  stripRole: string;
+  stripRocAuc: number;
+  stripPrAuc: number;
+  stripPrev: number;
+  rowAbsStart: number;
+  rowAbsEnd: number;
+  widthM: number;
+  heightM: number;
+  mPerPx: number;
+  scalebar250mPct: number;
+  valTh: number;
+  gtPosPx: number;
+  ensProbMax: number;
+  ensProbMean: number;
+  radarImage: string;
+  gtImage: string;
+  probImage: string;
+  anisotropyRatio: number;
+  ensPrAuc: number;
+}
+
 export interface PipelineStepData {
   datasetLabel: string;
   nActiveRows: string;
@@ -22,24 +45,8 @@ export interface PipelineStepData {
     role: string;
     primaryMetric: string;
   }>;
-  iceMap: {
-    stripId: number;
-    rowAbsStart: number;
-    rowAbsEnd: number;
-    widthM: number;
-    heightM: number;
-    mPerPx: number;
-    scalebar250mPct: number;
-    valTh: number;
-    gtPosPx: number;
-    ensProbMax: number;
-    ensProbMean: number;
-    radarImage: string;
-    gtImage: string;
-    probImage: string;
-    anisotropyRatio: number;
-    ensPrAuc: number;
-  };
+  iceMap: IceMapEntry;
+  iceMaps: Record<"0" | "8" | "15", IceMapEntry>;
 }
 
 const SECTIONS = [
@@ -105,14 +112,17 @@ export function StoryProgressNav() {
 
 export function PipelineInteractive({ data }: { data: PipelineStepData }) {
   const [step, setStep] = useState<number>(4);
+  const [selectedStrip, setSelectedStrip] = useState<"0" | "8" | "15">("0");
   const [iceLayer, setIceLayer] = useState<"prob" | "gt" | "radar">("prob");
+
+  const activeMap = data.iceMaps?.[selectedStrip] ?? data.iceMap;
 
   const activeIceSrc =
     iceLayer === "prob"
-      ? withBasePath(`/${data.iceMap.probImage}`)
+      ? withBasePath(`/${activeMap.probImage}`)
       : iceLayer === "gt"
-      ? withBasePath(`/${data.iceMap.gtImage}`)
-      : withBasePath(`/${data.iceMap.radarImage}`);
+      ? withBasePath(`/${activeMap.gtImage}`)
+      : withBasePath(`/${activeMap.radarImage}`);
 
   return (
     <div className="space-y-6">
@@ -126,7 +136,7 @@ export function PipelineInteractive({ data }: { data: PipelineStepData }) {
           { num: 1, tag: "RAW RADAR", sub: "HH / HV / VV log10" },
           { num: 2, tag: "LABEL", sub: "CPR > 1.0 & DOP < 0.13" },
           { num: 3, tag: "MODEL", sub: "3 baselines + 3 CNNs" },
-          { num: 4, tag: "ICE MAP", sub: "Strip 0 1:1 physical" },
+          { num: 4, tag: "ICE MAP", sub: "Strip 0 / 8 / 15 (1:1)" },
         ].map((item, idx) => {
           const isSelected = step === item.num;
           return (
@@ -269,30 +279,56 @@ export function PipelineInteractive({ data }: { data: PipelineStepData }) {
 
       {step === 4 && (
         <FigureCard
-          figureLabel="Pipeline Step 04 · Isotropic 1:1 Physical Strip 0 Map"
-          title={`Resampling ${data.iceMap.anisotropyRatio.toFixed(0)}:1 pixel anisotropy reveals why IceUNet PR-AUC is ${data.iceMap.ensPrAuc.toFixed(4)}`}
-          caption={`Frozen 3-seed IceUNet ensemble overlay vs. CPR>${data.cprThreshold.toFixed(
+          figureLabel={`Pipeline Step 04 · Isotropic 1:1 Physical Strip Map (${
+            selectedStrip === "0"
+              ? "best-case strip (Strip 0)"
+              : `${activeMap.stripRole} (Strip ${activeMap.stripId})`
+          })`}
+          title={
+            selectedStrip === "0"
+              ? `Best-case strip (Strip 0, patch ROC ${activeMap.stripRocAuc.toFixed(
+                  4
+                )}) vs. pooled pixel PR-AUC ${activeMap.ensPrAuc.toFixed(4)}`
+              : `Strip ${activeMap.stripId} (${activeMap.stripRole}, patch ROC ${activeMap.stripRocAuc.toFixed(
+                  4
+                )}) vs. pooled pixel PR-AUC ${activeMap.ensPrAuc.toFixed(4)}`
+          }
+          caption={`${
+            selectedStrip === "0"
+              ? "Default view shows the best-case strip (Strip 0); use the Strip 0 / 8 / 15 selector below to inspect the worst-case Strip 8 directly. "
+              : ""
+          }Frozen 3-seed IceUNet ensemble overlay vs. candidate ice signature (CPR>${data.cprThreshold.toFixed(
             1
           )} & DOP<${data.dopThreshold.toFixed(
             2
-          )} candidate ice proxy mask over held-out Test Strip ${data.iceMap.stripId} (rows ${data.iceMap.rowAbsStart.toLocaleString("en-US")}–${data.iceMap.rowAbsEnd.toLocaleString("en-US")}, physical ${data.iceMap.widthM.toFixed(
+          )} proxy) over held-out Test Strip ${activeMap.stripId} (rows ${activeMap.rowAbsStart.toLocaleString(
+            "en-US"
+          )}–${activeMap.rowAbsEnd.toLocaleString(
+            "en-US"
+          )}, physical ${activeMap.widthM.toFixed(
             0
-          )} m × ${data.iceMap.heightM.toFixed(0)} m square).`}
-          whatAmILookingAt={`Radar range-to-azimuth anisotropy (${data.iceMap.anisotropyRatio.toFixed(
+          )} m × ${activeMap.heightM.toFixed(
+            0
+          )} m square; Strip ${activeMap.stripId} patch ROC-AUC = ${activeMap.stripRocAuc.toFixed(
+            4
+          )}, PR-AUC = ${activeMap.stripPrAuc.toFixed(4)}).`}
+          whatAmILookingAt={`Radar range-to-azimuth anisotropy (${activeMap.anisotropyRatio.toFixed(
             1
-          )}×) is corrected to true 1:1 physical meters (${data.iceMap.mPerPx.toFixed(
+          )}×) is corrected to true 1:1 physical meters (${activeMap.mPerPx.toFixed(
             2
           )} m/px). Notice IceUNet fires warm terracotta/cyan bands across bright depolarized radar corridors while true candidate-ice proxy signatures occur as sparse isolated cyan points (${
-            data.iceMap.gtPosPx
-          } px in window).`}
-          provenance="dashboard/public/data/pipeline_stages/manifest.json §ice_map"
+            activeMap.gtPosPx
+          } px in window; strip prevalence ${(activeMap.stripPrev * 100).toFixed(
+            1
+          )}%).`}
+          provenance="dashboard/public/data/pipeline_stages/manifest.json & reports/real/block6_stats.json"
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             <div className="lg:col-span-7">
               <div className="relative mx-auto max-w-[440px] aspect-square overflow-hidden rounded border border-line bg-surface">
                 <img
                   src={activeIceSrc}
-                  alt={`Held-out Strip ${data.iceMap.stripId} physical 1:1 map (${iceLayer} view)`}
+                  alt={`Held-out Strip ${activeMap.stripId} physical 1:1 map (${iceLayer} view)`}
                   width={540}
                   height={540}
                   className="h-full w-full object-cover"
@@ -300,18 +336,22 @@ export function PipelineInteractive({ data }: { data: PipelineStepData }) {
 
                 {/* Top-left coordinate badge */}
                 <div className="pointer-events-none absolute left-2.5 top-2.5 rounded border border-white/20 bg-stone-900/80 px-2 py-1 font-mono text-[10px] text-stone-100 numeral">
-                  Strip {data.iceMap.stripId} · {data.iceMap.widthM.toFixed(0)} m
-                  &times; {data.iceMap.heightM.toFixed(0)} m
+                  Strip {activeMap.stripId} · {activeMap.widthM.toFixed(0)} m
+                  &times; {activeMap.heightM.toFixed(0)} m · ROC{" "}
+                  {activeMap.stripRocAuc.toFixed(3)}
                 </div>
 
                 {/* Bottom-left physical 250 m scale bar computed from mPerPx */}
                 <div className="pointer-events-none absolute bottom-2.5 left-2.5 rounded border border-white/20 bg-stone-900/85 px-2.5 py-1.5 text-stone-100">
                   <div
-                    style={{ width: `${Math.round(data.iceMap.scalebar250mPct)}%`, minWidth: "72px" }}
+                    style={{
+                      width: `${Math.round(activeMap.scalebar250mPct)}%`,
+                      minWidth: "72px",
+                    }}
                     className="h-1 bg-white"
                   />
                   <div className="mt-1 font-mono text-[10px] numeral">
-                    250 m scale ({data.iceMap.mPerPx.toFixed(2)} m/px · 1:1
+                    250 m scale ({activeMap.mPerPx.toFixed(2)} m/px · 1:1
                     corrected)
                   </div>
                 </div>
@@ -319,6 +359,44 @@ export function PipelineInteractive({ data }: { data: PipelineStepData }) {
             </div>
 
             <div className="lg:col-span-5 space-y-4">
+              <div>
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Held-out Test Strip (per-strip IceUNet ROC-AUC)
+                </div>
+                <div className="mt-2 grid grid-cols-3 gap-1.5" role="group" aria-label="Select held-out test strip">
+                  {(["0", "8", "15"] as const).map((sid) => {
+                    const m = data.iceMaps?.[sid];
+                    if (!m) return null;
+                    const isSel = selectedStrip === sid;
+                    const tag = sid === "0" ? "Best" : sid === "8" ? "Worst" : "Mid";
+                    return (
+                      <button
+                        key={sid}
+                        type="button"
+                        aria-pressed={isSel}
+                        onClick={() => setSelectedStrip(sid)}
+                        className={`flex flex-col items-start rounded-md border px-2.5 py-1.5 text-left transition-colors ${
+                          isSel
+                            ? "border-accent bg-accent text-white"
+                            : "border-line bg-surface-elevated text-ink hover:bg-surface"
+                        }`}
+                      >
+                        <span className="text-xs font-semibold">
+                          Strip {sid} ({tag})
+                        </span>
+                        <span
+                          className={`font-mono text-[10px] numeral ${
+                            isSel ? "text-white/90" : "text-muted"
+                          }`}
+                        >
+                          ROC {m.stripRocAuc.toFixed(4)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div>
                 <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted">
                   Inspect Overlay Layer
@@ -364,8 +442,8 @@ export function PipelineInteractive({ data }: { data: PipelineStepData }) {
                   <span className="text-muted">
                     <strong className="text-ink">Candidate ice signature</strong>{" "}
                     (CPR &gt; {data.cprThreshold.toFixed(1)} &amp; DOP &lt;{" "}
-                    {data.dopThreshold.toFixed(2)}) or high-prob ensemble peak (&ge;{" "}
-                    {data.iceMap.valTh.toFixed(2)})
+                    {data.dopThreshold.toFixed(2)} proxy) or high-prob ensemble
+                    peak (&ge; {activeMap.valTh.toFixed(2)})
                   </span>
                 </div>
                 <div className="flex items-center gap-2.5">
@@ -376,11 +454,11 @@ export function PipelineInteractive({ data }: { data: PipelineStepData }) {
                   <span className="text-muted">
                     Elevated IceUNet probability plume (mean{" "}
                     <span className="font-mono numeral">
-                      {data.iceMap.ensProbMean.toFixed(3)}
+                      {activeMap.ensProbMean.toFixed(3)}
                     </span>
                     , max{" "}
                     <span className="font-mono numeral">
-                      {data.iceMap.ensProbMax.toFixed(3)}
+                      {activeMap.ensProbMax.toFixed(3)}
                     </span>
                     )
                   </span>
@@ -401,14 +479,26 @@ export function PipelineInteractive({ data }: { data: PipelineStepData }) {
                 <div>
                   <dt className="text-[11px] text-muted">Physical extent</dt>
                   <dd className="mt-0.5 font-semibold text-ink numeral">
-                    {data.iceMap.widthM.toFixed(0)} &times;{" "}
-                    {data.iceMap.heightM.toFixed(0)} m
+                    {activeMap.widthM.toFixed(0)} &times;{" "}
+                    {activeMap.heightM.toFixed(0)} m
                   </dd>
                 </div>
                 <div>
                   <dt className="text-[11px] text-muted">GT proxy pixels</dt>
                   <dd className="mt-0.5 font-semibold text-ice-500 numeral">
-                    {data.iceMap.gtPosPx} px
+                    {activeMap.gtPosPx} px
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-muted">Strip ROC-AUC</dt>
+                  <dd className="mt-0.5 font-semibold text-ink numeral">
+                    {activeMap.stripRocAuc.toFixed(4)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-muted">Strip PR-AUC</dt>
+                  <dd className="mt-0.5 font-semibold text-ink numeral">
+                    {activeMap.stripPrAuc.toFixed(4)}
                   </dd>
                 </div>
               </dl>

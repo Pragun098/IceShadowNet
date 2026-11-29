@@ -646,23 +646,23 @@ export default function SegmentationPage() {
       <section className="space-y-4">
         <SectionHeader
           eyebrow="04 · STRUCTURED CHANNEL PRUNING & OPTUNA BUDGET"
-          title="Latency vs. accuracy across structured IceUNet pruning and HPO"
+          title="Latency vs. accuracy across IceUNet pruning and HPO (single seed 42, 3-epoch fine-tuned)"
           subtitle={`50% structured channel pruning removes ${fmtPct(
             1 - (pruneRows.find((r) => r.config.includes("50%"))?.nonzero_params ?? pruneRows[0].nonzero_params) / pruneRows[0].nonzero_params,
             1
           )} of parameters cleanly, yielding ${fmt(
             seg.pruning_repeat_summary.speedup_min,
             2
-          )}×–${fmt(seg.pruning_repeat_summary.speedup_max, 2)}× B=64 GPU batch speedup (and ${fmt(
+          )}×–${fmt(seg.pruning_repeat_summary.speedup_max, 2)}× B=64 batch speedup only (${fmt(
             pruneRows[0].lat_b1_ms / (pruneRows.find((r) => r.config.includes("50%"))?.lat_b1_ms ?? pruneRows[0].lat_b1_ms),
             2
-          )}× at B=1).`}
+          )}× at B=1); unstructured L1 gives zero CUDA speedup. All pruned rows use seed 42 with 3-epoch fine-tuning (not zero-shot).`}
         />
         <DataTable
           rows={pruneRows}
           columns={pruneCols}
           rowKey={(r) => r.config}
-          caption={`Note: ${seg.efficiency.optuna.n_trials}-trial Optuna U-Net run (reported separately in efficiency_report.json) achieved ${fmt(seg.efficiency.optuna.test_metrics.pr_auc, 4)} test pixel PR-AUC and is excluded from primary ranking.`}
+          caption={`All pruned variants evaluated on single seed 42 after 3-epoch fine-tuning (not zero-shot). Note: ${seg.efficiency.optuna.n_trials}-trial Optuna U-Net run (reported separately in efficiency_report.json) achieved ${fmt(seg.efficiency.optuna.test_metrics.pr_auc, 4)} test pixel PR-AUC and is a single run excluded from primary ranking.`}
         />
       </section>
 

@@ -1,42 +1,18 @@
 # IceShadowNet
 
-**Deep Learning Detection, Pixel-Level Localization, and Statistical Evaluation of Lunar South Polar Radar Anomalies Using Chandrayaan-2 DFSAR L-Band Quad-Pol Data**
+Leak-free empirical benchmark evaluating deep learning vs. classical linear and context-matched baselines for detecting **candidate ice signatures (`CPR > 1.0 & DOP < 0.13` proxy)** in Chandrayaan-2 DFSAR L-band quad-pol SAR imagery.
 
-> **Disclaimer:** Labels are radar-derived polarimetric proxy labels ($\text{CPR} > 1.0 \land \text{DOP} < 0.13$ on $7 \times 7$ multilooked data) and do **not** confirm physical water ice. All results come from a single scene (`ch2_sar_ncxl_20260308t062017233`) with anisotropic slant-range pixels (`0.505 m` azimuth × `9.593 m` range), testing strip-held-out generalization only.
+> **Scope & Proxy Disclaimer:** Targets are radar-derived polarimetric proxy labels ($\text{CPR} > 1.0 \land \text{DOP} < 0.13$ on $7 \times 7$ multilooked data) and do **not** confirm physical water ice. Evaluation covers a **single scene** (`ch2_sar_ncxl_20260308t062017233`, `13,886` patches across `20` strips with `256`-row buffers; `0.505 m × 9.593 m` pixels), measuring **along-track held-out strip generalization** (`val=[2, 6, 17]`, `test=[0, 8, 15]`).
 
----
+- **Paper:** [`docs/index.html`](docs/index.html) ([Live Paper](https://nish-debug15.github.io/IceShadowNet/)) · **Dashboard:** [Live Dashboard](https://nish-debug15.github.io/IceShadowNet/dashboard/) · **Report:** [`reports/real/research_report.md`](reports/real/research_report.md) · **Viva Q&A:** [`reports/real/viva_qa.md`](reports/real/viva_qa.md)
 
-## Quickstart & Deterministic Reproduction
+## Key Findings
 
-```bash
-pip install -r requirements.txt
-make reproduce   # runs bash run_all.sh (fixed seeds: 42, 123, 2024)
-```
+1. **Patch Parity:** On 5-fold blocked-strip CV (`20` strips), `CustomCNN` (`0.8124 ± 0.0408` ROC-AUC) is statistically indistinguishable from 3-feature `LogisticRegression` (`0.8118 ± 0.0460`; paired sub-block bootstrap `ΔROC-AUC = +0.0228 [-0.0109, +0.0546]`). ImageNet pretraining underperforms (`0.7970 ± 0.0123`), and under the exact `30`-epoch recipe, `SimCLR` (`11,868` unlabeled patches) edges out scratch ResNet at low labels yet trails `CustomCNN` across every fraction (`0.8145–0.8344`).
+2. **Pixel Localization & Inconclusive Phase Oracle:** `IceUNet` 3-seed ensemble achieves `0.0110` patch PR-AUC / `0.0117` de-duplicated PR-AUC (`22.7×` over `0.0527%` raw / `0.0516%` deduped prevalence), while context-matched `7×7+15×15` `HistGBDT` (single deterministic run, `0.0081` deduped) recovers `80.6%` of single-seed `IceUNet`. Fixed 30-epoch 3-seed circular Phase Oracle (`ΔPR-AUC = +0.0037`) lies within historical replay spread (`0.0041`) and is inconclusive.
+3. **Negative Selective Prediction & Georef Limits:** Abstaining via `Ensemble Variance` (`0.7759`) or `MC Entropy` (`0.7616`) at `50%` coverage degrades below `Random` (`0.8491`). Official `25 m/px` SRI overlay (`92.79%` test overlap) exhibits a `993.8 m` median centerline offset (`307.38 m` is internal GCP TPS interpolation residual only).
 
-- **Live Report & Dashboard:** https://nish-debug15.github.io/IceShadowNet/ and https://nish-debug15.github.io/IceShadowNet/dashboard/
-- **Audit & CI checks:** `python -m pytest tests -v`, `python scripts/check_repo_images.py`, and `python scripts/analysis/number_trace_audit.py`.
-- **Gitignored Large Artifacts:** Raw DFSAR TIFFs, `.npz` tensor caches, `.pth` checkpoints, and QGIS-ready `.tif` GeoTIFF exports are excluded from Git and documented in [`reports/real/REPRODUCIBILITY.md`](reports/real/REPRODUCIBILITY.md) (release tag `v1.0-endsem`).
-
----
-
-## Empirical Findings (Strictly Verified Against `reports/real/*.json`)
-
-1. **Patch Task — Deep Learning Is Not Separable From Logistic Regression:** Across 5-fold blocked-strip CV over all 20 strips (`256`-row azimuth guard buffers), `CustomCNN` (`0.8124 ± 0.0408` ROC-AUC, `0.4760 ± 0.1093` PR-AUC) ties `LogisticRegression` (`0.8118 ± 0.0460` / `0.4921 ± 0.1197`), `ResNet_scratch` (`0.7978 ± 0.0427` / `0.4641 ± 0.1110`), and `IceUNet_mean_prob` (`0.7955 ± 0.0448` / `0.4169 ± 0.1328`). Under paired sub-block bootstrap on the frozen test set (`104` sub-blocks, *within-test-set variability only*), all listed pairs among those four models cross zero—for example, `CustomCNN - LogisticRegression` (`ΔROC-AUC = +0.0228 [-0.0109, +0.0546]`) and `IceUNet_mean_prob - CustomCNN` (`+0.0020 [-0.0092, +0.0108]`) are **not separable**.
-2. **ImageNet Pretraining Underperforms:** `ResNet_pretrained` (`0.815` pooled ROC-AUC; `0.7970 ± 0.0123` across 3 seeds) underperforms `ResNet_scratch` (`0.840`) and `CustomCNN` (`0.844`), consistent across seeds, and is not separable under strip CV (within-test-set paired `ΔROC-AUC = +0.0256 [+0.0053, +0.0452]` for `ResNet_scratch - ResNet_pretrained`).
-3. **In-Domain SimCLR SSL & Main-Recipe Label Efficiency:** Under the exact main-benchmark recipe (`30 epochs`, `patience=5` on Val ROC-AUC, `lr=1e-3`, `batch_size=16`, `pos_weight=5.09` — resolving an earlier `3-epoch / lr=1e-4` recipe mismatch that had left 100% scratch at `0.769`, pretrained at `0.716`, and CustomCNN at `0.829`), `100%` rows (`0.8215` scratch, `0.7910` pretrained, `0.8344` CustomCNN, `0.8207` LogReg) match Table 2. `ResNet_SSL` (`11,868` unlabeled Train+Val patches) edges out `ResNet_scratch` at `10%`–`25%` (`0.7962` vs `0.7823` at `10%`, `0.8135` vs `0.7906` at `25%`), **yet never beats `CustomCNN` (`0.8145`–`0.8372`–`0.8344`) at any fraction and trails `LogisticRegression` from `10%–50%`** ([`label_efficiency_fairness.md`](reports/real/label_efficiency_fairness.md)).
-4. **Pixel Localization vs. Context-Matched Baselines, De-Duplicated Strips, &amp; Inconclusive Phase-Oracle Diagnostic:** `IceUNet` reaches `0.0093 ± 0.0003` PR-AUC (`17.6×` lift over `0.0527%` prevalence; `0.0110` / `20.9×` ensemble vs. `Pixel LogReg 1×1` `0.0012` / `2.3×`), and consistent `0.0117` PR-AUC (`22.7×` lift, `0.0337` Dice) on de-duplicated stitched strips (`3,129,344` unique px). **Context-matched `7×7+15×15` `HistGBDT`** (`0.0077` patch-pixel / `0.0081` deduped PR-AUC) recovers **`82.6%`** (`80.6%` deduped) of single-seed `IceUNet` PR-AUC, while the 3-seed `IceUNet` ensemble achieves a higher point estimate (HistGBDT is a single run, not tested). Under a fixed 30-epoch deterministic 3-seed circular Phase-Oracle diagnostic (not a model contribution; 3-ch seed 42 repeats identically at `0.0094` PR-AUC / `0.0281` Dice), `4-ch` yields `0.0114 ± 0.0004` PR-AUC / `0.0380 ± 0.0029` Dice vs `3-ch` `0.0078 ± 0.0001` / `0.0298 ± 0.0014` (`ΔPR-AUC = +0.0037 ± 0.0003`) — an **inconclusive diagnostic whose gain sits within historical run-to-run variance** (`0.0041` single-seed replay spread).
-5. **Selective Prediction Negative Result:** Evaluated on the unified 3-seed `IceUNet` ensemble mean predictor, error-detection AUROC exceeds `Random` (`0.5240`) for `|p - 0.5|` (`0.8310`), `MC Entropy` (`0.8282`), and `Ensemble Variance` (`0.7879`). However, on retained-set performance from `100%` coverage (`0.8456` Patch ROC-AUC) down to `50%` coverage, `Ensemble Variance` (`0.7759`), `MC Entropy` (`0.7616`), and `|p - 0.5|` (`0.7416`) all degrade below `Random` rejection (`0.8491`), and `|p - 0.5|` achieves the best `AURC` (`0.1084` vs `0.1096` MC Entropy, `0.1259` EnsVar, `0.1917` Random). **Uncertainty is not usable for selective rejection on this task.**
-
----
-
-## Frozen Split & Disclosure
-
-- **Active Rows:** `[90624, 319812]` (`229,188` valid rows = `71.66%` of `319,812 × 116` strip; `13,886` post-buffer patches: `9,828` train [`1,614` pos] / `2,040` val [`335` pos] / `2,018` test [`332` pos]).
-- **Split Search Disclosure:** Deterministic non-adjacent strip assignment (`val = [2, 6, 17]`, `test = [0, 8, 15]`, `256`-row azimuth guard buffer) used **label prevalence only** with **zero model feedback**. Manifest frozen in [`data/processed_real/split_manifest.json`](data/processed_real/split_manifest.json) ([`split_rationale.md`](reports/real/split_rationale.md)).
-
----
-
-## Primary Benchmark Tables
+## Benchmark Summary (Strict JSON Source)
 
 ### Per-Test-Strip & 5-Fold Blocked-Strip CV (Patch Level, Prevalence `16.45%`)
 
@@ -48,59 +24,52 @@ make reproduce   # runs bash run_all.sh (fixed seeds: 42, 123, 2024)
 | **LogisticRegression** | `0.821 / 0.498 / 0.509` | `0.916 / 0.643 / 0.685` | `0.605 / 0.228 / 0.261` | `0.785 / 0.422 / 0.441` | `0.8118 ± 0.0460` |
 | **ResNet_pretrained** | `0.815 / 0.480 / 0.489` | `0.924 / 0.654 / 0.730` | `0.602 / 0.137 / 0.236` | `0.751 / 0.385 / 0.473` | — |
 | **DecisionTree** | `0.616 / 0.213 / 0.314` | `0.602 / 0.241 / 0.336` | `0.508 / 0.104 / 0.184` | `0.630 / 0.247 / 0.386` | — |
-| *IceUNet (Optuna, single run, excluded from ranking)* | *`0.8497` ROC (single run)* | — | — | — | — |
-| *CustomCNN (Optuna, 20 val trials, 3-seed, excluded)* | *`0.8336 ± 0.0048` ROC / `0.5255` PR / `0.5179` F1* | *`0.941`* | *`0.654`* | *`0.754`* | — (Val `0.7905`) |
+| *IceUNet (Optuna, single run, excluded from main ranking)* | *`0.8497` ROC (single run)* | — | — | — | — |
+| *CustomCNN (Optuna, 20 val trials, 3-seed, excluded from main ranking)* | *`0.8336 ± 0.0048` ROC (`default 0.8379`, near-optimal)* | *`0.941`* | *`0.654`* | *`0.754`* | — (Val `0.7905` vs Test strip-to-strip gap) |
 
-### Pixel-Level Localization (`8,265,728` Patch Pixels vs. `3,129,344` De-Duplicated Strip Pixels)
+- **Pixel Localization (`IceUNet` vs `HistGBDT`):** `IceUNet` 3-seed ensemble reaches `0.0110` patch (`0.0117` deduped, `0.0337` Dice), while context-matched `7×7+15×15` `HistGBDT` (single deterministic run) hits `0.0077` (`0.0081` deduped).
+- **Optuna Companion (`CustomCNN`, excluded from main ranking):** `0.8336 ± 0.0048` did not beat default `0.8379 ± 0.0007` (default recipe near-optimal; Val `0.7905` vs Test `0.8336` gap reflects strip-to-strip difference).
 
-| Model | Ctx | Patch PR-AUC | Patch Lift | Patch Dice (Cond.) | Dedup PR-AUC | Dedup Lift | Dedup Dice / IoU |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| HV/HH Ratio (context-free) | `1×1` | `0.0011` | `2.2×` | `0.0036` | `0.0011` | `2.2×` | `0.0037 / 0.0019` |
-| Pixel LogReg (context-free) | `1×1` | `0.0012` | `2.3×` | `0.0016` | `0.0012` | `2.3×` | `0.0011 / 0.0005` |
-| Context Pixel LogReg (7x7) | `7x7` | `0.0058` | `11.0×` | `0.0177` | `0.0060` | `11.6×` | `0.0186 / 0.0094` |
-| Context Pixel HistGBDT (7x7) | `7x7` | `0.0072` | `13.7×` | `0.0215` | `0.0076` | `14.6×` | `0.0237 / 0.0120` |
-| Context Pixel LogReg (7x7+15x15) | `7x7+15x15` | `0.0067` | `12.7×` | `0.0189` | `0.0068` | `13.2×` | `0.0204 / 0.0103` |
-| Context Pixel HistGBDT (7x7+15x15) | `7x7+15x15` | `0.0077` | `14.6×` | `0.0229` | `0.0081` | `15.7×` | `0.0244 / 0.0123` |
-| **IceUNet (3-seed mean)** | `64×64` | `0.0093 ± 0.0003` | `17.6×` | `0.0266` (`0.0377–0.0519`) | `0.0100 ± 0.0003` | `19.4×` | `0.0288 / 0.0146` |
-| **IceUNet 3-Seed Ensemble** | `64×64` | **`0.0110`** | **`20.9×`** | **`0.0334`** (`0.0539`) | **`0.0117`** | **`22.7×`** | **`0.0337 / 0.0171`** |
-| *Intensity 3-ch Control (fixed 30 ep, 3 seeds)* | `64×64` | *`0.0078 ± 0.0001`* | *`14.7× ± 0.2×`* | *`0.0298 ± 0.0014`* | — | — | — |
-| *Phase Oracle IceUNet (4-ch CIRCULAR, fixed 30 ep, 3 seeds)* | `64×64` | *`0.0114 ± 0.0004`* | *`21.7× ± 0.8×`* | *`0.0380 ± 0.0029`* | — | — | — |
+## Pruning & Inference Latency
 
-### Selective Prediction (Unified Ensemble Mean Predictor)
+- **All pruned runs use single `seed 42` + `3-epoch` fine-tuning (NOT zero-shot):** `50%` structured pruning on tuned `CustomCNN` (`87,457` vs `348,289` params, `0.8305` ROC-AUC) gives `1.76×` at **`B=64` only** (`2.42 → 1.38 ms`), while **`B=1` slowed down (`0.86 → 0.96 ms`, `0.90×`)**.
+- **`IceUNet` Pruning (RTX 3050 CUDA, `seed 42`, `3-epoch` fine-tune):** `50%` structured (`271,909` params) gives `1.24×–2.03×` at **`B=64` only** (`10.860 → 5.359 ms`; `1.09×` at `B=1`), while `30%` structured (`11.441 ms`; `0.0210` replay diff) and unstructured L1 (`10.933 / 10.939 ms`) yield zero CUDA speedup.
 
-| Rejection Score | AURC (Lower Better) | Error-Detection AUROC | Retained Patch ROC-AUC (`100%` → `50%`) |
-| :--- | :---: | :---: | :---: |
-| \|p - 0.5\| | `0.1084` | `0.8310` | `0.8456` → `0.7416` |
-| MC Entropy | `0.1096` | `0.8282` | `0.8456` → `0.7616` |
-| Ensemble Variance | `0.1259` | `0.7879` | `0.8456` → `0.7759` |
-| Random | `0.1917` | `0.5240` | `0.8456` → `0.8491` |
+## Repository Layout
 
-### Unified Pruning & CUDA Latency
+- `src/` — Deterministic spatial splitting, quad-pol preprocessing, TPS georeferencing, `CustomCNN` / `ResNet-18` / `IceUNet` / `SimCLR` models.
+- `scripts/` — Training pipelines, analysis audits, `render_numbers.py` (single-source doc generator), and `number_trace_audit.py`.
+- `reports/real/` — Frozen metric JSONs, `research_report.md`, `viva_qa.md`, `REPRODUCIBILITY.md`, and figures.
+- `docs/` — Single-file static interactive research paper ([`docs/index.html`](docs/index.html)).
+- `dashboard/` — Static Next.js interactive dashboard deployed to `/IceShadowNet/dashboard/`.
+- `tests/` — Pytest invariants verifying zero pixel-extent leakage across strip buffers and pipeline contracts.
 
-| Configuration | Non-Zero Params | Patch ROC-AUC (`mean_prob`) | Pixel PR-AUC | Latency `B=1` (ms) | Latency `B=64` (ms) |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Base (0%) | `1,084,681` | `0.8291` | `0.0093` | `2.244` | `10.860` |
-| Structured Channel 30% (base_ch=17) | `544,834` | `0.8099` | `0.0065` | `2.220` | `11.441` |
-| Structured Channel 50% (base_ch=12) | `271,909` | `0.8474` | `0.0100` | `2.058` | `5.359` |
-| Unstructured L1 50% (param reduction) | `543,481` | `0.8372` | `0.0074` | `2.220` | `10.933` |
-| Unstructured L1 90% (param reduction) | `110,521` | `0.8273` | `0.0058` | `2.208` | `10.939` |
+## Quickstart & Reproducibility
 
-- Across repeated `B=64` CUDA latency sweeps, `50%` structured channel pruning (`base_ch=12`) yields a measured **`1.24×–2.03×`** speedup range (`12.939 → 9.808 ms` in `structured_pruning.json`; `10.860 → 5.359 ms` in `pruning_unified.json`; `11.179 → 9.035 ms` in duplicate timing), with negligible gain at `B=1` (`2.244 → 2.058 ms`, `1.09×`), no speedup at `30%` structured (`11.441 ms`), and no speedup for unstructured L1 pruning (`10.933 / 10.939 ms`). Repeated `30%`-structured evaluation runs differed by up to `0.02` (`0.0210`) Patch ROC-AUC (`0.8309` vs `0.8099`), placing single-seed AUC variations (`0.8099–0.8474`) within seed and execution noise.
+```bash
+pip install -r requirements.txt
+make reproduce   # runs bash run_all.sh (fixed seeds: 42, 123, 2024)
+```
 
-### Georeferencing
+- **Offline Verification:** `python -m pytest tests -v && python scripts/check_repo_images.py && python scripts/analysis/number_trace_audit.py`
+- **Release Assets (`v1.1-final`):** Gitignored raw DFSAR TIFFs, `.npz` splits, `.pth` weights, and polar GeoTIFFs are documented in [`reports/real/REPRODUCIBILITY.md`](reports/real/REPRODUCIBILITY.md).
 
-- **SRI Overlay Centerline Offset (Headline, `92.79%` Test-Strip Overlap):** `61,857` / `66,664` valid pixels; swath-centerline lateral offset = **`993.8 m` median**, **`2382.0 m` mean**, **`6023.7 m` 90th percentile**.
-- **2D SRI Normalized Cross-Correlation (`SLI HH` amplitude on `25 m/px` `SRI HH`, `360,790` overlap px):** Global shift = **`0.0 m`** (`NCC = 0.7443`); along-track thirds: `347.3 m` North (`Δy=300.0 m, Δx=175.0 m`), `0.0 m` Mid, `0.0 m` South; full active-swath lateral centerline offset `194.0 m` median.
-- **GCP TPS Interpolation Residual ONLY (`10`-Fold CV across `676` `GCS_MOON` GCPs, `R = 1,737,400 m`):** Median **`307.38 m`**, Mean **`367.98 m`**, Max **`2,377.70 m`** (`~2.4 km` boundary GCP tail; `281.7249 m` max across `5` interior GCPs).
-
----
-
-## Team & Affiliation
+## Authors, Affiliation & Acknowledgement
 
 - **Authors:** Nishit Patel, Pragun Lal Shrestha, Pranav Adhikari, Sameera Simha J, Unique Bhakta Shrestha
 - **Affiliation:** School of Computer Science and Engineering, RV University, Bengaluru
-- **Project Team Roles (`README`):** Data & Labeling, Custom CNN, ResNet, Evaluation & Explainability, Integration & Report.
+- **ISRO Acknowledgement:** Research based partially on Chandrayaan-2 DFSAR observations archived at ISSDC PRADAN.
 
-## Acknowledgement
+## Citation & License
 
-> This research is based partially on the results obtained from the Chandrayaan-2, second lunar mission of the Indian Space Research Organisation (ISRO), archived at the Indian Space Science Data Centre (ISSDC).
+Licensed under the MIT License ([`LICENSE`](LICENSE)).
+
+```bibtex
+@misc{iceshadownet2026,
+  title       = {IceShadowNet: Lunar South Polar Radar Anomaly Benchmark (Chandrayaan-2 DFSAR)},
+  author      = {Patel, Nishit and Shrestha, Pragun Lal and Adhikari, Pranav and Simha J, Sameera and Shrestha, Unique Bhakta},
+  year        = {2026},
+  institution = {School of Computer Science and Engineering, RV University, Bengaluru},
+  note        = {Release tag v1.1-final}
+}
+```

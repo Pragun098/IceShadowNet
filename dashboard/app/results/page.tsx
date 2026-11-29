@@ -815,27 +815,27 @@ export default function ResultsPage() {
               <span className="font-mono">
                 widths=[{ct.best_params.widths.join(",")}], {ct.best_params.loss}, bs={ct.best_params.batch_size}, lr={ct.best_params.lr.toExponential(2)}, dropout={fmt(ct.best_params.dropout, 2)}
               </span>
-              . Excluded from primary rankings because 3-seed test ROC-AUC ({fmtSigned(cmp.delta_roc_auc, 4)}) confirms default hyperparameters are near-optimal on raw SAR intensities.
+              . Kept outside main ranking because 3-seed test ROC-AUC ({fmtSigned(cmp.delta_roc_auc, 4)}) confirms default recipe near-optimal on raw SAR intensities; the Val ({fmt(ct.best_params.best_val_roc_auc, 4)}) vs Test (~{fmt(cmp.tuned_roc_auc_mean, 2)}) gap reflects strip-to-strip difference ([2, 6, 17] vs [0, 8, 15]).
             </Callout>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <StatCard
                 label="Tuned 3-Seed Test ROC-AUC"
                 value={`${fmt(ct.summary.primary.roc_auc.mean, 4)} ± ${fmt(ct.summary.primary.roc_auc.std, 4)}`}
-                unitOrNote={`PR-AUC ${fmt(ct.summary.primary.pr_auc.mean, 4)} · Clean ${fmt(ct.summary.clean.roc_auc.mean, 4)}`}
+                unitOrNote={`Did not beat default (${fmt(cmp.baseline_roc_auc_mean, 4)} ± ${fmt(cmp.baseline_roc_auc_std, 4)}). PR-AUC ${fmt(ct.summary.primary.pr_auc.mean, 4)} · Clean ${fmt(ct.summary.clean.roc_auc.mean, 4)}.`}
                 provenance="customcnn_tuned.json"
                 tone="negative"
               />
               <StatCard
-                label="Parameter Footprint Reduction"
+                label="Parameter Footprint (Seed 42, 3-Ep Fine-Tune)"
                 value={`${pr.base_params.toLocaleString("en-US")} → ${pr.pruned_params.toLocaleString("en-US")}`}
-                unitOrNote={`50% structured channel pruning removes ${fmt(pr.param_reduction_pct, 1)}% of tuned parameters cleanly.`}
+                unitOrNote={`50% structured channel pruning + 3-epoch fine-tuning (not zero-shot) on single seed 42 removes ${fmt(pr.param_reduction_pct, 1)}% of tuned parameters.`}
                 provenance="customcnn_tuned.json §pruning_50pct"
               />
               <StatCard
-                label="Pruned GPU Batch Speedup"
-                value={`${fmt(pr.speedup_b64, 2)}× (B=64)`}
-                unitOrNote={`CUDA latency ${fmt(pr.base_lat_b64_ms, 2)} ms → ${fmt(pr.pruned_lat_b64_ms, 2)} ms at Test ROC-AUC ${fmt(pr.pruned_test_roc_auc, 4)}.`}
+                label="Pruned Speedup (B=64 Only · Seed 42)"
+                value={`${fmt(pr.speedup_b64, 2)}× (B=64 only)`}
+                unitOrNote={`B=64 CUDA ${fmt(pr.base_lat_b64_ms, 2)} → ${fmt(pr.pruned_lat_b64_ms, 2)} ms (Test ROC ${fmt(pr.pruned_test_roc_auc, 4)}), whereas B=1 got slower (${fmt(pr.base_lat_b1_ms, 2)} → ${fmt(pr.pruned_lat_b1_ms, 2)} ms); 3-epoch fine-tuned, single seed 42.`}
                 provenance="customcnn_tuned.json §pruning_50pct"
                 tone="good"
               />

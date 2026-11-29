@@ -13,7 +13,7 @@ export function Footer() {
           </p>
           <p className="text-[11px] font-mono text-muted">
             Proxy signatures (CPR &gt; 1.0 &amp; DOP &lt; 0.13) · Single strip, along-track held-out generalization · Release{' '}
-            <code className="px-1 py-0.5 rounded bg-surface-alt text-ink">v1.0-endsem</code>
+            <code className="px-1 py-0.5 rounded bg-surface-alt text-ink">v1.1-final</code>
           </p>
         </div>
 

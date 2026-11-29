@@ -956,16 +956,9 @@ def export_pipeline_stages():
         im_grid.save(os.path.join(stages_dir, "stage8_patch_grid.webp"), format="WEBP", quality=90)
         sz8 = os.path.getsize(out_p8)
 
-        # Hero SAR Image: Stage 4 multilooked with candidate ice in cyan overlaid
-        hero_arr = np.array(im_base_grid)
-        mask_scaled = np.array(im_mask)[:, :, 0] > 0
-        hero_arr[mask_scaled] = [34, 211, 238]
-        out_hero = os.path.join(OUTPUT_BASE, "hero_sar_clean.png")
-        Image.fromarray(hero_arr, mode="RGB").save(out_hero, format="PNG", optimize=True)
-        Image.fromarray(hero_arr, mode="RGB").save(os.path.join(OUTPUT_BASE, "hero_sar_clean.webp"), format="WEBP", quality=92)
-
-        # Isotropic 1:1 Physical Step 4 ICE MAP from frozen Strip 0 test patches + 3-seed IceUNet
-        ice_map_meta = export_icemap_strip0(stages_dir)
+        # Isotropic 1:1 Physical Step 4 ICE MAPs from frozen test strips (0, 8, 15) + 3-seed IceUNet
+        ice_maps = export_all_icemaps(stages_dir)
+        ice_map_meta = ice_maps["0"]
 
         stages_info = [
             {"stage": 1, "name": "Raw HH Log-Intensity", "image": "data/pipeline_stages/stage1_raw_hh.png", "image_webp": "data/pipeline_stages/stage1_raw_hh.webp", "size_kb": sz1/1024, "scale_min": min1, "scale_max": max1, "units": "log10 intensity"},
@@ -979,9 +972,16 @@ def export_pipeline_stages():
         ]
         status = "ALL_STAGES_EXPORTED_FROM_RAW_DFSAR"
     else:
-        ice_map_meta = export_icemap_strip0(os.path.join(OUTPUT_BASE, "pipeline_stages"))
-        status = "RAW_DFSAR_NOT_FOUND_EXPORTED_FROM_PROCESSED"
-        print("  [WARN] Raw DFSAR files not found. No stages exported.")
+        manifest_path = os.path.join(OUTPUT_BASE, "pipeline_stages", "manifest.json")
+        if os.path.isfile(manifest_path):
+            with open(manifest_path, "r", encoding="utf-8") as mf:
+                prev_manifest = json.load(mf)
+            stages_info = prev_manifest.get("stages", [])
+        ice_maps = export_all_icemaps(os.path.join(OUTPUT_BASE, "pipeline_stages"))
+        ice_map_meta = ice_maps["0"]
+        status = "ALL_STAGES_EXPORTED_FROM_RAW_DFSAR" if stages_info else "RAW_DFSAR_NOT_FOUND_EXPORTED_FROM_PROCESSED"
+        if not stages_info:
+            print("  [WARN] Raw DFSAR files not found and no prior stage manifest found.")
 
     out_json = {
         "status": status,
@@ -990,23 +990,35 @@ def export_pipeline_stages():
         "crop_dimensions": {"original_height": 512, "original_width": 116, "rotated_width": 512, "rotated_height": 116, "display_width": 2048, "display_height": 464, "lines_start": 100000},
         "stages": stages_info,
         "ice_map": ice_map_meta,
+        "ice_maps": ice_maps,
     }
     with open(os.path.join(OUTPUT_BASE, "pipeline_stages", "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(out_json, f, indent=2)
-    print(f"  -> Exported {len(stages_info)} pipeline stages + Strip 0 ICE MAP. Status: {status}")
+    print(f"  -> Exported {len(stages_info)} pipeline stages + {len(ice_maps)} strip ICE MAPs (0/8/15). Status: {status}")
     return out_json
 
 
-def export_icemap_strip0(stages_dir):
-    """Export 1:1 physical-scale (19x anisotropy corrected) Strip 0 ICE MAP from frozen IceUNet 3-seed ensemble."""
-    print("  -> Exporting isotropic 1:1 physical Strip 0 ICE MAP (frozen 3-seed IceUNet ensemble)...")
+STRIP_ICEMAP_CONFIGS = [
+    (0, 8960, "Best-case strip"),
+    (8, 92320, "Worst-case strip"),
+    (15, 175968, "Mid-tier strip"),
+]
+
+
+def export_all_icemaps(stages_dir):
+    """Export 1:1 physical-scale (19x anisotropy corrected) ICE MAPs for test Strips 0, 8, and 15 from frozen 3-seed IceUNet."""
+    print("  -> Exporting isotropic 1:1 physical ICE MAPs for Strips 0, 8, 15 (frozen 3-seed IceUNet ensemble)...")
     with open(os.path.join(REPORTS_DIR, "georef_summary.json"), "r", encoding="utf-8") as f:
         gs = json.load(f)
     with open(os.path.join(REPORTS_DIR, "pixel_metrics_deduped.json"), "r", encoding="utf-8") as f:
         pmd = json.load(f)
+    with open(os.path.join(REPORTS_DIR, "block6_stats.json"), "r", encoding="utf-8") as f:
+        b6 = json.load(f)
 
+    unet_strips = next(r["strips"] for r in b6["per_strip_frozen"] if r["model"] == "IceUNet_mean_prob")
     az_m = float(gs["azimuth_spacing_m"])
     rg_m = float(gs["range_spacing_m"])
+    val_th = float(pmd["unet_3seed_ensemble"]["val_th"])
 
     test_data = np.load(os.path.join(PROCESSED_DIR, "test.npz"))
     X_te = test_data["images"]
@@ -1014,140 +1026,144 @@ def export_icemap_strip0(stages_dir):
     coords_te = test_data["coords"]
     strips_te = test_data["strip_ids"]
 
-    s0_mask = (strips_te == 0)
-    X_s0 = X_te[s0_mask]
-    M_s0 = M_te[s0_mask]
-    C_s0 = coords_te[s0_mask]
-
-    # Run 3-seed IceUNet ensemble across all Strip 0 patches
-    ds_s0 = SegPatchDataset(X_s0, M_s0, augment=False)
-    loader_s0 = DataLoader(ds_s0, batch_size=32, shuffle=False, num_workers=0)
-
-    seed_probs_sum = None
     seeds = [42, 123, 2024]
+    models = []
     for s in seeds:
         ckpt = os.path.join(MODELS_DIR, f"IceUNet_seed{s}.pth")
         model = IceUNet(in_channels=3, base_ch=24)
         model.load_state_dict(torch.load(ckpt, map_location=DEVICE))
         model.to(DEVICE)
         model.eval()
-        preds_list = []
-        with torch.no_grad():
-            for xb, _ in loader_s0:
-                xb = xb.to(DEVICE)
-                logits = model(xb)[:, 0]
-                preds_list.append(torch.sigmoid(logits).cpu().numpy())
-        p_seed = np.concatenate(preds_list, axis=0)
-        seed_probs_sum = p_seed if seed_probs_sum is None else (seed_probs_sum + p_seed)
-
-    ens_patch_probs = seed_probs_sum / float(len(seeds))
-
-    # Stitch full overlapping patches cleanly over exact covered range cols [0..96) for 1:1 physical square
-    row_local_start = 8960   # row_abs = 99584 inside Strip 0 (dense candidate ice signature cluster)
-    valid_cols = 96          # Patches col in [0, 32] span [0..96) -> 96 * 9.593359 m = 920.96 m
-    row_local_len = 1824     # 1824 * 0.504866 m = 920.88 m -> 1.0001:1 physical square, zero black border
-    row_local_end = row_local_start + row_local_len
-
-    prob_grid = np.zeros((row_local_len, valid_cols), dtype=np.float64)
-    hh_grid = np.zeros((row_local_len, valid_cols), dtype=np.float64)
-    gt_grid = np.zeros((row_local_len, valid_cols), dtype=np.int32)
-    cnt_grid = np.zeros((row_local_len, valid_cols), dtype=np.float32)
-
-    P = 64
-    for i, (r, c) in enumerate(C_s0):
-        r0 = max(int(r), row_local_start)
-        r1 = min(int(r) + P, row_local_end)
-        c0 = int(c)
-        c1 = min(int(c) + P, valid_cols)
-        if r0 >= r1 or c0 >= c1:
-            continue
-        pr0, pr1 = r0 - int(r), r1 - int(r)
-        pc0, pc1 = c0 - int(c), c1 - int(c)
-        gr0, gr1 = r0 - row_local_start, r1 - row_local_start
-        prob_grid[gr0:gr1, c0:c1] += ens_patch_probs[i, pr0:pr1, pc0:pc1]
-        hh_grid[gr0:gr1, c0:c1] += X_s0[i, 0, pr0:pr1, pc0:pc1]
-        gt_grid[gr0:gr1, c0:c1] += M_s0[i, pr0:pr1, pc0:pc1].astype(np.int32)
-        cnt_grid[gr0:gr1, c0:c1] += 1.0
-
-    valid = cnt_grid > 0
-    ens_map = np.zeros((row_local_len, valid_cols), dtype=np.float32)
-    hh_map = np.zeros((row_local_len, valid_cols), dtype=np.float32)
-    ens_map[valid] = (prob_grid[valid] / cnt_grid[valid]).astype(np.float32)
-    hh_map[valid] = (hh_grid[valid] / cnt_grid[valid]).astype(np.float32)
-    gt_map = (gt_grid > 0).astype(np.uint8)
-
-    # Isotropic 540x540 resampling (preserving 1:1 physical meter scale without 19x stretch)
-    SZ = 540
-    p2, p98 = np.percentile(hh_map[valid], (2, 98))
-    hh_norm = np.clip((hh_map - p2) / (p98 - p2 + 1e-8), 0.0, 1.0)
-    hh_u8 = (hh_norm * 255.0).astype(np.uint8)
-    im_radar = Image.fromarray(hh_u8, mode="L").resize((SZ, SZ), resample=Image.Resampling.LANCZOS)
-
-    bin_edges = np.linspace(0, row_local_len, SZ + 1, dtype=int)
-    gt_az = np.zeros((SZ, valid_cols), dtype=np.uint8)
-    prob_az = np.zeros((SZ, valid_cols), dtype=np.float32)
-    for b in range(SZ):
-        a0, a1 = bin_edges[b], max(bin_edges[b] + 1, bin_edges[b + 1])
-        gt_az[b] = gt_map[a0:a1].max(axis=0)
-        prob_az[b] = ens_map[a0:a1].max(axis=0)
+        models.append(model)
 
     from scipy.ndimage import maximum_filter
-    gt_iso_raw = np.array(Image.fromarray(gt_az * 255, mode="L").resize((SZ, SZ), resample=Image.Resampling.NEAREST)) > 127
-    gt_iso = maximum_filter(gt_iso_raw, size=2)
-    prob_iso = np.array(Image.fromarray(prob_az, mode="F").resize((SZ, SZ), resample=Image.Resampling.BILINEAR))
+    ice_maps = {}
+    for strip_id, row_local_start, strip_role in STRIP_ICEMAP_CONFIGS:
+        smask = (strips_te == strip_id)
+        X_s = X_te[smask]
+        M_s = M_te[smask]
+        C_s = coords_te[smask]
+        ds_s = SegPatchDataset(X_s, M_s, augment=False)
+        loader_s = DataLoader(ds_s, batch_size=32, shuffle=False, num_workers=0)
 
-    radar_rgb = np.stack([np.array(im_radar)] * 3, axis=-1).astype(np.float32)
+        seed_probs_sum = None
+        for model in models:
+            preds_list = []
+            with torch.no_grad():
+                for xb, _ in loader_s:
+                    logits = model(xb.to(DEVICE))[:, 0]
+                    preds_list.append(torch.sigmoid(logits).cpu().numpy())
+            p_seed = np.concatenate(preds_list, axis=0)
+            seed_probs_sum = p_seed if seed_probs_sum is None else (seed_probs_sum + p_seed)
 
-    # Darken bright speckles subtly under overlays so semantic cyan/terracotta markers read crisply
-    gt_vis = radar_rgb * 0.85
-    gt_vis[gt_iso] = [34, 211, 238]
-    im_gt = Image.fromarray(np.clip(gt_vis, 0, 255).astype(np.uint8), mode="RGB")
+        ens_patch_probs = seed_probs_sum / float(len(seeds))
+        valid_cols = 96
+        row_local_len = 1824
+        row_local_end = row_local_start + row_local_len
 
-    val_th = float(pmd["unet_3seed_ensemble"]["val_th"])
-    alpha = np.clip((prob_iso - 0.10) / 0.40, 0.0, 0.90)[..., None]
-    heat = np.zeros((SZ, SZ, 3), dtype=np.float32)
-    high_mix = np.clip((prob_iso - val_th * 0.65) / max(0.15, val_th * 0.65), 0.0, 1.0)[..., None]
-    heat[..., 0] = 217.0 * (1.0 - high_mix[..., 0]) + 34.0 * high_mix[..., 0]
-    heat[..., 1] = 119.0 * (1.0 - high_mix[..., 0]) + 211.0 * high_mix[..., 0]
-    heat[..., 2] = 87.0 * (1.0 - high_mix[..., 0]) + 238.0 * high_mix[..., 0]
-    prob_vis = (radar_rgb * 0.86) * (1.0 - alpha) + heat * alpha
-    im_prob = Image.fromarray(np.clip(prob_vis, 0, 255).astype(np.uint8), mode="RGB")
+        prob_grid = np.zeros((row_local_len, valid_cols), dtype=np.float64)
+        hh_grid = np.zeros((row_local_len, valid_cols), dtype=np.float64)
+        gt_grid = np.zeros((row_local_len, valid_cols), dtype=np.int32)
+        cnt_grid = np.zeros((row_local_len, valid_cols), dtype=np.float32)
 
-    for stem, pil_im in [
-        ("icemap_strip0_radar", im_radar.convert("RGB")),
-        ("icemap_strip0_gt", im_gt),
-        ("icemap_strip0_prob", im_prob),
-    ]:
-        webp_p = os.path.join(stages_dir, f"{stem}.webp")
-        pil_im.save(webp_p, format="WEBP", quality=88)
-        png_p = os.path.join(stages_dir, f"{stem}.png")
-        if os.path.isfile(png_p):
-            os.remove(png_p)
+        P = 64
+        for i, (r, c) in enumerate(C_s):
+            r0 = max(int(r), row_local_start)
+            r1 = min(int(r) + P, row_local_end)
+            c0 = int(c)
+            c1 = min(int(c) + P, valid_cols)
+            if r0 >= r1 or c0 >= c1:
+                continue
+            pr0, pr1 = r0 - int(r), r1 - int(r)
+            pc0, pc1 = c0 - int(c), c1 - int(c)
+            gr0, gr1 = r0 - row_local_start, r1 - row_local_start
+            prob_grid[gr0:gr1, c0:c1] += ens_patch_probs[i, pr0:pr1, pc0:pc1]
+            hh_grid[gr0:gr1, c0:c1] += X_s[i, 0, pr0:pr1, pc0:pc1]
+            gt_grid[gr0:gr1, c0:c1] += M_s[i, pr0:pr1, pc0:pc1].astype(np.int32)
+            cnt_grid[gr0:gr1, c0:c1] += 1.0
 
-    width_m = float(valid_cols * rg_m)
-    height_m = float(row_local_len * az_m)
-    m_per_px = width_m / float(SZ)
-    return {
-        "strip_id": 0,
-        "row_abs_start": int(90624 + row_local_start),
-        "row_abs_end": int(90624 + row_local_end),
-        "azimuth_rows": int(row_local_len),
-        "range_cols": int(valid_cols),
-        "azimuth_m": height_m,
-        "height_m": height_m,
-        "width_m": width_m,
-        "anisotropy_ratio": float(rg_m / az_m),
-        "display_size_px": SZ,
-        "m_per_px": m_per_px,
-        "scalebar_250m_px": float(250.0 / m_per_px),
-        "val_th": val_th,
-        "gt_pos_pixels_in_window": int(gt_map.sum()),
-        "ens_prob_max": float(ens_map.max()),
-        "ens_prob_mean": float(ens_map[valid].mean()),
-        "radar_image": "data/pipeline_stages/icemap_strip0_radar.webp",
-        "gt_image": "data/pipeline_stages/icemap_strip0_gt.webp",
-        "prob_image": "data/pipeline_stages/icemap_strip0_prob.webp",
-    }
+        valid = cnt_grid > 0
+        assert valid.all(), f"Uncovered pixels in Strip {strip_id} window [{row_local_start}, {row_local_end})"
+        ens_map = (prob_grid / cnt_grid).astype(np.float32)
+        hh_map = (hh_grid / cnt_grid).astype(np.float32)
+        gt_map = (gt_grid > 0).astype(np.uint8)
+
+        SZ = 540
+        p2, p98 = np.percentile(hh_map, (2, 98))
+        hh_norm = np.clip((hh_map - p2) / (p98 - p2 + 1e-8), 0.0, 1.0)
+        hh_u8 = (hh_norm * 255.0).astype(np.uint8)
+        im_radar = Image.fromarray(hh_u8, mode="L").resize((SZ, SZ), resample=Image.Resampling.LANCZOS)
+
+        bin_edges = np.linspace(0, row_local_len, SZ + 1, dtype=int)
+        gt_az = np.zeros((SZ, valid_cols), dtype=np.uint8)
+        prob_az = np.zeros((SZ, valid_cols), dtype=np.float32)
+        for b in range(SZ):
+            a0, a1 = bin_edges[b], max(bin_edges[b] + 1, bin_edges[b + 1])
+            gt_az[b] = gt_map[a0:a1].max(axis=0)
+            prob_az[b] = ens_map[a0:a1].max(axis=0)
+
+        gt_iso_raw = np.array(Image.fromarray(gt_az * 255, mode="L").resize((SZ, SZ), resample=Image.Resampling.NEAREST)) > 127
+        gt_iso = maximum_filter(gt_iso_raw, size=2)
+        prob_iso = np.array(Image.fromarray(prob_az, mode="F").resize((SZ, SZ), resample=Image.Resampling.BILINEAR))
+
+        radar_rgb = np.stack([np.array(im_radar)] * 3, axis=-1).astype(np.float32)
+        gt_vis = radar_rgb * 0.85
+        gt_vis[gt_iso] = [34, 211, 238]
+        im_gt = Image.fromarray(np.clip(gt_vis, 0, 255).astype(np.uint8), mode="RGB")
+
+        alpha = np.clip((prob_iso - 0.10) / 0.40, 0.0, 0.90)[..., None]
+        heat = np.zeros((SZ, SZ, 3), dtype=np.float32)
+        high_mix = np.clip((prob_iso - val_th * 0.65) / max(0.15, val_th * 0.65), 0.0, 1.0)[..., None]
+        heat[..., 0] = 217.0 * (1.0 - high_mix[..., 0]) + 34.0 * high_mix[..., 0]
+        heat[..., 1] = 119.0 * (1.0 - high_mix[..., 0]) + 211.0 * high_mix[..., 0]
+        heat[..., 2] = 87.0 * (1.0 - high_mix[..., 0]) + 238.0 * high_mix[..., 0]
+        prob_vis = (radar_rgb * 0.86) * (1.0 - alpha) + heat * alpha
+        im_prob = Image.fromarray(np.clip(prob_vis, 0, 255).astype(np.uint8), mode="RGB")
+
+        for kind, pil_im in [("radar", im_radar.convert("RGB")), ("gt", im_gt), ("prob", im_prob)]:
+            stem = f"icemap_strip{strip_id}_{kind}"
+            webp_p = os.path.join(stages_dir, f"{stem}.webp")
+            pil_im.save(webp_p, format="WEBP", quality=88)
+            assert os.path.getsize(webp_p) <= 500 * 1024, f"{webp_p} exceeded 500 KB"
+            png_p = os.path.join(stages_dir, f"{stem}.png")
+            if os.path.isfile(png_p):
+                os.remove(png_p)
+
+        width_m = float(valid_cols * rg_m)
+        height_m = float(row_local_len * az_m)
+        m_per_px = width_m / float(SZ)
+        st_stats = unet_strips[str(strip_id)]
+        ice_maps[str(strip_id)] = {
+            "strip_id": int(strip_id),
+            "strip_role": strip_role,
+            "strip_roc_auc": float(st_stats["roc_auc"]),
+            "strip_pr_auc": float(st_stats["pr_auc"]),
+            "strip_f1": float(st_stats["f1"]),
+            "strip_prev": float(st_stats["prev"]),
+            "row_abs_start": int(90624 + row_local_start),
+            "row_abs_end": int(90624 + row_local_end),
+            "azimuth_rows": int(row_local_len),
+            "range_cols": int(valid_cols),
+            "azimuth_m": height_m,
+            "height_m": height_m,
+            "width_m": width_m,
+            "anisotropy_ratio": float(rg_m / az_m),
+            "display_size_px": SZ,
+            "m_per_px": m_per_px,
+            "scalebar_250m_px": float(250.0 / m_per_px),
+            "val_th": val_th,
+            "gt_pos_pixels_in_window": int(gt_map.sum()),
+            "ens_prob_max": float(ens_map.max()),
+            "ens_prob_mean": float(ens_map.mean()),
+            "radar_image": f"data/pipeline_stages/icemap_strip{strip_id}_radar.webp",
+            "gt_image": f"data/pipeline_stages/icemap_strip{strip_id}_gt.webp",
+            "prob_image": f"data/pipeline_stages/icemap_strip{strip_id}_prob.webp",
+        }
+    return ice_maps
+
+
+def export_icemap_strip0(stages_dir):
+    return export_all_icemaps(stages_dir)["0"]
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1446,4 +1462,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--stages-only", action="store_true", help="Only export Step 4 ICE MAPs and pipeline_stages manifest.json")
+    args = ap.parse_args()
+    if args.stages_only:
+        ensure_dirs()
+        export_pipeline_stages()
+    else:
+        main()

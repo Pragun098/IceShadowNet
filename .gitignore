@@ -54,3 +54,10 @@ IceShadowNet_Report.pdf
 ~$*.docx
 *.pdf
 MAD_Report_SEE.docx
+
+# Release QA root ignores (Node/Next.js + virtual environments)
+node_modules/
+.next/
+out/
+venv/
+.venv/

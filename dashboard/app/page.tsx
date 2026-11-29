@@ -135,6 +135,19 @@ export default function LandingPage() {
     ],
     iceMap: {
       stripId: pipeline.ice_map.strip_id,
+      stripRole: pipeline.ice_map.strip_role ?? "Best-case strip",
+      stripRocAuc:
+        seg.block6_stats.per_strip_frozen.find(
+          (r) => r.model === "IceUNet_mean_prob"
+        )!.strips["0"].roc_auc,
+      stripPrAuc:
+        seg.block6_stats.per_strip_frozen.find(
+          (r) => r.model === "IceUNet_mean_prob"
+        )!.strips["0"].pr_auc,
+      stripPrev:
+        seg.block6_stats.per_strip_frozen.find(
+          (r) => r.model === "IceUNet_mean_prob"
+        )!.strips["0"].prev,
       rowAbsStart: pipeline.ice_map.row_abs_start,
       rowAbsEnd: pipeline.ice_map.row_abs_end,
       widthM: pipeline.ice_map.width_m,
@@ -154,6 +167,39 @@ export default function LandingPage() {
       anisotropyRatio: pipeline.ice_map.anisotropy_ratio,
       ensPrAuc: ensPix.pr_auc,
     },
+    iceMaps: (["0", "8", "15"] as const).reduce(
+      (acc, sid) => {
+        const entry = pipeline.ice_maps[sid];
+        const unetStrip = seg.block6_stats.per_strip_frozen.find(
+          (r) => r.model === "IceUNet_mean_prob"
+        )!.strips[sid];
+        acc[sid] = {
+          stripId: entry.strip_id,
+          stripRole: entry.strip_role,
+          stripRocAuc: unetStrip.roc_auc,
+          stripPrAuc: unetStrip.pr_auc,
+          stripPrev: unetStrip.prev,
+          rowAbsStart: entry.row_abs_start,
+          rowAbsEnd: entry.row_abs_end,
+          widthM: entry.width_m,
+          heightM: entry.height_m,
+          mPerPx: entry.m_per_px,
+          scalebar250mPct:
+            (entry.scalebar_250m_px / entry.display_size_px) * 100,
+          valTh: entry.val_th,
+          gtPosPx: entry.gt_pos_pixels_in_window,
+          ensProbMax: entry.ens_prob_max,
+          ensProbMean: entry.ens_prob_mean,
+          radarImage: entry.radar_image,
+          gtImage: entry.gt_image,
+          probImage: entry.prob_image,
+          anisotropyRatio: entry.anisotropy_ratio,
+          ensPrAuc: ensPix.pr_auc,
+        };
+        return acc;
+      },
+      {} as PipelineStepData["iceMaps"]
+    ),
   };
 
   const exploreCards = [
