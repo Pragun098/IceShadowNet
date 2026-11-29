@@ -1,101 +1,279 @@
-'use client';
+"use client";
 
-import React, { useState } from 'react';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { Menu, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { ChevronDown, FileText, Menu, X } from "lucide-react";
+import { ThemeToggle } from "./ThemeToggle";
+import { withBasePath } from "../lib/basePath";
 
-const NAV_ITEMS = [
-  { href: '/', label: 'Overview' },
-  { href: '/pipeline/', label: 'How it works' },
-  { href: '/results/', label: 'Results' },
-  { href: '/segmentation/', label: 'Segmentation & Uncertainty' },
-  { href: '/patches/', label: 'Explore' },
-  { href: '/failure-cases/', label: 'What went wrong' },
+const PRIMARY_LINKS = [
+  { href: "/", label: "Overview" },
+  { href: "/results/", label: "Results" },
+  { href: "/segmentation/", label: "Segmentation" },
+  { href: "/pipeline/", label: "Pipeline" },
 ];
 
+const EXPLORE_LINKS = [
+  {
+    href: "/patches/",
+    label: "Patch Atlas",
+    desc: "Browse all 2,018 frozen test patches",
+  },
+  {
+    href: "/failure-cases/",
+    label: "Failure Cases",
+    desc: "Grad-CAM & circularity boundary errors",
+  },
+  {
+    href: "/methods/",
+    label: "Methods & Splits",
+    desc: "Strip buffer design & ambiguity band",
+  },
+  {
+    href: "/training/",
+    label: "Training & Oracle",
+    desc: "Convergence & phase diagnostic curves",
+  },
+  {
+    href: "/untrained-vs-trained/",
+    label: "Untrained vs Trained",
+    desc: "Visual attribution shift across epochs",
+  },
+];
+
+function normalizePath(path: string): string {
+  const clean = path.replace(/^\/IceShadowNet\/dashboard/, "") || "/";
+  return clean.endsWith("/") ? clean : `${clean}/`;
+}
+
 export function Navbar() {
-  const pathname = usePathname();
+  const rawPathname = usePathname() || "/";
+  const pathname = normalizePath(rawPathname);
+
+  const [exploreOpen, setExploreOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const isExploreActive = EXPLORE_LINKS.some(
+    (item) => pathname === normalizePath(item.href)
+  );
+
+  useEffect(() => {
+    setExploreOpen(false);
+    setMobileOpen(false);
+  }, [rawPathname]);
+
+  useEffect(() => {
+    if (!exploreOpen && !mobileOpen) return;
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setExploreOpen(false);
+        setMobileOpen(false);
+      }
+    }
+
+    function handleClickOutside(e: MouseEvent) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target as Node)
+      ) {
+        setExploreOpen(false);
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [exploreOpen, mobileOpen]);
 
   return (
-    <nav className="sticky top-0 z-50 border-b border-neutral-800 bg-neutral-950/90 backdrop-blur-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-14">
-          {/* Brand */}
-          <div className="flex items-center space-x-3">
-            <Link href="/" className="flex items-center space-x-2 group">
-              <span className="font-mono text-xs font-semibold text-neutral-100 tracking-wider uppercase group-hover:text-cyan-400 transition">
-                ICESHADOWNET
-              </span>
-              <span className="text-[10px] font-mono text-neutral-500 hidden sm:inline">
-                // CH-2 DFSAR L1A
-              </span>
-            </Link>
-          </div>
+    <header className="sticky top-0 z-40 border-b border-line bg-canvas/95 backdrop-blur-sm">
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+        <a
+          href={withBasePath("/")}
+          className="flex shrink-0 items-center gap-2.5 text-ink hover:text-accent transition-colors"
+        >
+          <span
+            aria-hidden="true"
+            className="inline-flex h-7 w-7 items-center justify-center rounded border border-ice-500/40 bg-ice-soft font-mono text-xs font-bold text-ice-500"
+          >
+            IS
+          </span>
+          <span className="font-display text-lg font-semibold tracking-tight">
+            IceShadowNet
+          </span>
+        </a>
 
-          {/* Desktop Nav Links */}
-          <div className="hidden md:flex items-center space-x-1">
-            {NAV_ITEMS.map((item) => {
-              const active = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+        {/* Desktop navigation: max 5 top-level items */}
+        <nav
+          aria-label="Primary navigation"
+          className="hidden md:flex items-center gap-1"
+        >
+          {PRIMARY_LINKS.map((item) => {
+            const active = pathname === normalizePath(item.href);
+            return (
+              <a
+                key={item.href}
+                href={withBasePath(item.href)}
+                aria-current={active ? "page" : undefined}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                  active
+                    ? "bg-surface text-accent"
+                    : "text-muted hover:bg-surface/70 hover:text-ink"
+                }`}
+              >
+                {item.label}
+              </a>
+            );
+          })}
+
+          <div ref={dropdownRef} className="relative">
+            <button
+              type="button"
+              aria-expanded={exploreOpen}
+              aria-haspopup="menu"
+              onClick={() => setExploreOpen((prev) => !prev)}
+              className={`inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                isExploreActive || exploreOpen
+                  ? "bg-surface text-accent"
+                  : "text-muted hover:bg-surface/70 hover:text-ink"
+              }`}
+            >
+              <span>Explore</span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${
+                  exploreOpen ? "rotate-180" : ""
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {exploreOpen && (
+              <div
+                role="menu"
+                aria-label="Explore deep views"
+                className="absolute right-0 mt-1.5 w-64 rounded-md border border-line bg-surface-elevated p-1.5 shadow-lg"
+              >
+                {EXPLORE_LINKS.map((item) => {
+                  const active = pathname === normalizePath(item.href);
+                  return (
+                    <a
+                      key={item.href}
+                      role="menuitem"
+                      href={withBasePath(item.href)}
+                      onClick={() => setExploreOpen(false)}
+                      className={`block rounded px-3 py-2 text-left transition-colors ${
+                        active
+                          ? "bg-surface text-accent"
+                          : "text-ink hover:bg-surface/70"
+                      }`}
+                    >
+                      <div className="text-sm font-medium">{item.label}</div>
+                      <div className="text-xs text-muted">{item.desc}</div>
+                    </a>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </nav>
+
+        {/* Right utilities */}
+        <div className="flex shrink-0 items-center gap-2">
+          <a
+            href="/IceShadowNet/"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-elevated px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent"
+          >
+            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Paper</span>
+          </a>
+
+          <ThemeToggle />
+
+          <button
+            type="button"
+            aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileOpen}
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-surface-elevated text-ink md:hidden"
+          >
+            {mobileOpen ? (
+              <X className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Menu className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile menu drawer */}
+      {mobileOpen && (
+        <nav
+          aria-label="Mobile navigation"
+          className="border-t border-line bg-surface px-4 py-3 md:hidden"
+        >
+          <div className="space-y-1">
+            {PRIMARY_LINKS.map((item) => {
+              const active = pathname === normalizePath(item.href);
               return (
-                <Link
+                <a
                   key={item.href}
-                  href={item.href}
-                  className={`px-3 py-1.5 text-xs font-mono transition rounded-sm ${
-                    active
-                      ? 'text-neutral-100 bg-neutral-900 border border-neutral-700/80 font-medium'
-                      : 'text-neutral-400 hover:text-neutral-200 hover:bg-neutral-900/50'
+                  href={withBasePath(item.href)}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setMobileOpen(false)}
+                  className={`block rounded-md px-3 py-2 text-sm font-medium ${
+                    active ? "bg-surface-elevated text-accent" : "text-ink"
                   }`}
                 >
                   {item.label}
-                </Link>
+                </a>
               );
             })}
           </div>
 
-          {/* Provenance Tag */}
-          <div className="hidden lg:flex items-center">
-            <span className="font-mono text-[10px] text-neutral-400 border border-neutral-800 px-2 py-1 rounded bg-neutral-900/50">
-              CH-2 DFSAR L1A · LINES 90,624–319,812
-            </span>
+          <div className="mt-3 border-t border-line pt-3">
+            <div className="px-3 pb-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-muted">
+              Explore
+            </div>
+            <div className="space-y-1">
+              {EXPLORE_LINKS.map((item) => {
+                const active = pathname === normalizePath(item.href);
+                return (
+                  <a
+                    key={item.href}
+                    href={withBasePath(item.href)}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => setMobileOpen(false)}
+                    className={`block rounded-md px-3 py-2 text-sm ${
+                      active
+                        ? "bg-surface-elevated font-medium text-accent"
+                        : "text-ink/90"
+                    }`}
+                  >
+                    {item.label}
+                  </a>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Mobile Menu Button */}
-          <div className="md:hidden flex items-center">
-            <button
-              onClick={() => setMobileOpen(!mobileOpen)}
-              className="p-1.5 rounded text-neutral-400 hover:text-neutral-200 bg-neutral-900 border border-neutral-800"
-              aria-label="Toggle menu"
+          <div className="mt-3 border-t border-line pt-3">
+            <a
+              href="/IceShadowNet/"
+              className="flex items-center gap-2 rounded-md border border-line bg-surface-elevated px-3 py-2 text-sm font-medium text-ink"
             >
-              {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-            </button>
+              <FileText className="h-4 w-4 text-accent" aria-hidden="true" />
+              <span>Read Technical Paper</span>
+            </a>
           </div>
-        </div>
-      </div>
-
-      {/* Mobile Menu Dropdown */}
-      {mobileOpen && (
-        <div className="md:hidden border-b border-neutral-800 bg-neutral-950 px-4 py-3 space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const active = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileOpen(false)}
-                className={`block px-3 py-2 text-xs font-mono rounded ${
-                  active
-                    ? 'text-neutral-100 bg-neutral-900 border border-neutral-700'
-                    : 'text-neutral-400 hover:text-neutral-200'
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </div>
+        </nav>
       )}
-    </nav>
+    </header>
   );
 }
+
+export default Navbar;

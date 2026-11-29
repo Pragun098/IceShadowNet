@@ -1,6 +1,6 @@
-'use client';
+"use client";
 
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useRef, useState } from "react";
 
 interface ComparisonSliderProps {
   beforeImage: string;
@@ -13,100 +13,99 @@ interface ComparisonSliderProps {
 export function ComparisonSlider({
   beforeImage,
   afterImage,
-  beforeLabel = 'Untrained (Random Init)',
-  afterLabel = 'Trained (CustomCNN Seed 2024)',
-  className = '',
+  beforeLabel = "Before",
+  afterLabel = "After",
+  className = "",
 }: ComparisonSliderProps) {
-  const [sliderPosition, setSliderPosition] = useState(50);
+  const [position, setPosition] = useState(50);
   const containerRef = useRef<HTMLDivElement>(null);
-  const isDragging = useRef(false);
+  const draggingRef = useRef(false);
 
-  const handleMove = useCallback((clientX: number) => {
+  function updateFromClientX(clientX: number) {
     if (!containerRef.current) return;
     const rect = containerRef.current.getBoundingClientRect();
-    const x = clientX - rect.left;
-    const clampedPos = Math.max(0, Math.min(100, (x / rect.width) * 100));
-    setSliderPosition(clampedPos);
-  }, []);
-
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (isDragging.current) {
-      handleMove(e.touches[0].clientX);
-    }
-  };
-
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (isDragging.current) {
-      handleMove(e.clientX);
-    }
-  };
-
-  const handlePointerDown = () => {
-    isDragging.current = true;
-  };
-
-  const handlePointerUp = () => {
-    isDragging.current = false;
-  };
+    if (rect.width <= 0) return;
+    const pct = ((clientX - rect.left) / rect.width) * 100;
+    setPosition(Math.max(0, Math.min(100, Math.round(pct * 10) / 10)));
+  }
 
   return (
-    <div
-      ref={containerRef}
-      onMouseMove={handleMouseMove}
-      onTouchMove={handleTouchMove}
-      onMouseUp={handlePointerUp}
-      onMouseLeave={handlePointerUp}
-      onTouchEnd={handlePointerUp}
-      className={`relative select-none overflow-hidden rounded-lg border border-neutral-800 bg-neutral-950 ${className}`}
-    >
-      {/* Container aspect ratio */}
-      <div className="relative w-full aspect-square max-w-[420px] mx-auto overflow-hidden">
-        {/* Trained Image (Base layer - right side / revealed as slider moves left) */}
+    <div className={`space-y-2 ${className}`}>
+      <div
+        ref={containerRef}
+        onPointerDown={(e) => {
+          draggingRef.current = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          updateFromClientX(e.clientX);
+        }}
+        onPointerMove={(e) => {
+          if (!draggingRef.current) return;
+          updateFromClientX(e.clientX);
+        }}
+        onPointerUp={() => {
+          draggingRef.current = false;
+        }}
+        onPointerCancel={() => {
+          draggingRef.current = false;
+        }}
+        className="relative aspect-square w-full cursor-ew-resize select-none overflow-hidden rounded-md border border-line bg-surface"
+      >
         <img
           src={afterImage}
           alt={afterLabel}
-          className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+          className="h-full w-full object-contain"
+          draggable={false}
         />
 
-        {/* Untrained Image (Clipped layer - left side) */}
         <div
           className="absolute inset-0 overflow-hidden"
-          style={{ clipPath: `inset(0 ${100 - sliderPosition}% 0 0)` }}
+          style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
         >
           <img
             src={beforeImage}
             alt={beforeLabel}
-            className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+            className="h-full w-full object-contain"
+            draggable={false}
           />
         </div>
 
-        {/* Divider Line and Handle */}
+        {/* Labels with readable dark glass backing so contrast holds in light and dark themes */}
+        <span className="pointer-events-none absolute left-2.5 top-2.5 rounded border border-white/20 bg-stone-900/80 px-2 py-0.5 font-mono text-[11px] font-medium text-stone-100">
+          {beforeLabel}
+        </span>
+        <span className="pointer-events-none absolute right-2.5 top-2.5 rounded border border-white/20 bg-stone-900/80 px-2 py-0.5 font-mono text-[11px] font-medium text-stone-100">
+          {afterLabel}
+        </span>
+
+        {/* Divider line & thumb */}
         <div
-          className="absolute top-0 bottom-0 w-0.5 bg-neutral-100/80 cursor-ew-resize z-20"
-          style={{ left: `${sliderPosition}%` }}
-          onMouseDown={handlePointerDown}
-          onTouchStart={handlePointerDown}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 w-0.5 bg-accent"
+          style={{ left: `${position}%` }}
         >
-          <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-neutral-900 border border-neutral-400 flex items-center justify-center shadow-lg">
-            <div className="flex space-x-1 text-neutral-300 text-[10px] font-mono select-none">
-              <span>‹</span>
-              <span>›</span>
-            </div>
+          <div className="absolute left-1/2 top-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-accent bg-surface-elevated font-mono text-[10px] font-bold text-accent shadow">
+            &harr;
           </div>
         </div>
+      </div>
 
-        {/* Labels */}
-        <div className="absolute top-3 left-3 z-10 pointer-events-none">
-          <span className="font-mono text-[10px] uppercase tracking-wider px-2 py-1 bg-neutral-950/80 border border-neutral-800 text-neutral-300 rounded backdrop-blur-sm">
-            {beforeLabel}
-          </span>
-        </div>
-        <div className="absolute top-3 right-3 z-10 pointer-events-none">
-          <span className="font-mono text-[10px] uppercase tracking-wider px-2 py-1 bg-neutral-950/80 border border-neutral-800 text-neutral-300 rounded backdrop-blur-sm">
-            {afterLabel}
-          </span>
-        </div>
+      {/* Keyboard accessible scrubber */}
+      <div className="flex items-center gap-3 text-xs text-muted">
+        <span className="shrink-0 font-mono text-[11px]">{beforeLabel}</span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          value={position}
+          aria-label={`Compare ${beforeLabel} and ${afterLabel}`}
+          onChange={(e) => setPosition(Number(e.target.value))}
+          className="h-1.5 w-full cursor-pointer accent-[var(--accent)]"
+        />
+        <span className="shrink-0 font-mono text-[11px]">{afterLabel}</span>
       </div>
     </div>
   );
 }
+
+export default ComparisonSlider;

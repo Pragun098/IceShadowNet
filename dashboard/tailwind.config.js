@@ -9,17 +9,39 @@ export default {
   theme: {
     extend: {
       colors: {
+        canvas: "var(--bg)",
+        surface: "var(--surface)",
+        "surface-elevated": "var(--surface-elevated)",
+        "surface-alt": "var(--surface-alt)",
+        ink: "var(--text)",
+        muted: "var(--text-muted)",
+        line: "var(--border)",
+        accent: "var(--accent)",
+        "accent-hover": "var(--accent-hover)",
         ice: {
-          400: '#22d3ee', // Cyan-400: strictly for candidate ice / positive class
-          500: '#06b6d4',
-          600: '#0891b2',
+          400: "var(--ice)",
+          500: "var(--ice)",
+          600: "var(--ice-strong)",
+          soft: "var(--ice-soft)",
         },
+        good: "var(--good)",
+        "good-soft": "var(--good-soft)",
+        warning: "var(--warning)",
+        "warning-soft": "var(--warning-soft)",
+        negative: "var(--negative)",
+        "negative-soft": "var(--negative-soft)",
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        serif: ['"Source Serif 4"', "Georgia", "serif"],
+        sans: ['"Inter"', "system-ui", "-apple-system", "sans-serif"],
+        mono: ['"JetBrains Mono"', "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
+      },
+      borderRadius: {
+        sm: "var(--radius-sm)",
+        md: "var(--radius-md)",
+        lg: "var(--radius-lg)",
       },
     },
   },
   plugins: [],
-}
+};
