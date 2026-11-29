@@ -99,7 +99,7 @@ export function Navbar() {
         >
           <span
             aria-hidden="true"
-            className="inline-flex h-7 w-7 items-center justify-center rounded border border-ice-500/40 bg-ice-soft font-mono text-xs font-bold text-ice-500"
+            className="inline-flex h-7 w-7 items-center justify-center rounded border border-line bg-surface font-mono text-xs font-bold text-ink"
           >
             IS
           </span>

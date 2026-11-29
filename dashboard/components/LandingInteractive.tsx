@@ -275,7 +275,7 @@ export function PipelineInteractive({ data }: { data: PipelineStepData }) {
             1
           )} & DOP<${data.dopThreshold.toFixed(
             2
-          )} candidate ice proxy mask over held-out Test Strip ${data.iceMap.stripId} (rows ${data.iceMap.rowAbsStart.toLocaleString()}–${data.iceMap.rowAbsEnd.toLocaleString()}, physical ${data.iceMap.widthM.toFixed(
+          )} candidate ice proxy mask over held-out Test Strip ${data.iceMap.stripId} (rows ${data.iceMap.rowAbsStart.toLocaleString("en-US")}–${data.iceMap.rowAbsEnd.toLocaleString("en-US")}, physical ${data.iceMap.widthM.toFixed(
             0
           )} m × ${data.iceMap.heightM.toFixed(0)} m square).`}
           whatAmILookingAt={`Radar range-to-azimuth anisotropy (${data.iceMap.anisotropyRatio.toFixed(

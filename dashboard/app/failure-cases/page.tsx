@@ -1,186 +1,223 @@
-'use client';
+"use client";
 
-import React from 'react';
-import { Tooltip } from '../../components/Tooltip';
-import { withBasePath } from '../../lib/basePath';
+import React from "react";
+import {
+  getGradCamData,
+  getSegmentationUncertaintyData,
+  getSpriteManifestData,
+  fmt,
+  fmtPct,
+} from "../../lib/data";
+import { withBasePath } from "../../lib/basePath";
+import { PageIntro } from "../../components/PageIntro";
+import { SectionHeader } from "../../components/SectionHeader";
+import { StatCard } from "../../components/StatCard";
+import { Callout } from "../../components/Callout";
+import { FigureCard } from "../../components/FigureCard";
+import { PatchSprite } from "../../components/PatchSprite";
+import { ComparisonSlider } from "../../components/ComparisonSlider";
+import { DataTable, ColumnDef } from "../../components/DataTable";
 
-const FAILURES = [
-  {
-    type: 'False Positive 1',
-    patchIdx: 217,
-    stripId: 10,
-    labelDesc: 'not an ice candidate (0)',
-    isPositive: false,
-    score: 0.7644,
-    th: 0.45,
-    hhImg: '/data/failure_cases/patch_217_hh.webp',
-    overlayImg: '/data/failure_cases/patch_217_overlay.webp',
-  },
-  {
-    type: 'False Positive 2',
-    patchIdx: 34,
-    stripId: 6,
-    labelDesc: 'not an ice candidate (0)',
-    isPositive: false,
-    score: 0.7533,
-    th: 0.45,
-    hhImg: '/data/failure_cases/patch_34_hh.webp',
-    overlayImg: '/data/failure_cases/patch_34_overlay.webp',
-  },
-  {
-    type: 'False Negative 1',
-    patchIdx: 277,
-    stripId: 14,
-    labelDesc: 'candidate ice (1)',
-    isPositive: true,
-    score: 0.0011,
-    th: 0.45,
-    hhImg: '/data/failure_cases/patch_277_hh.webp',
-    overlayImg: '/data/failure_cases/patch_277_overlay.webp',
-  },
-  {
-    type: 'False Negative 2',
-    patchIdx: 275,
-    stripId: 14,
-    labelDesc: 'candidate ice (1)',
-    isPositive: true,
-    score: 0.0035,
-    th: 0.45,
-    hhImg: '/data/failure_cases/patch_275_hh.webp',
-    overlayImg: '/data/failure_cases/patch_275_overlay.webp',
-  },
-];
-
-const LIMITATIONS = [
-  '3 test strips (one with 5 positives); 77 validation positives.',
-  'Labels derived from polarimetric criteria (CPR > 1.0, DOP < 0.13, and >=5 anomalous pixels per patch), so circularity applies.',
-  'Per-patch standardization discards absolute backscatter level, forcing reliance solely on intra-patch spatial contrast.',
-  'Single radar scene (lines 100,000–140,000), DFSAR-only; no external Permanently Shadowed Region (PSR) or DEM topographic slope mask applied.',
-  '3 seeds per configuration; limits statistical power to detect small effect sizes.',
-  'Thresholds tuned on validation swing from 0.05 to 0.92 across seeds, so ROC-AUC is the primary defensible metric.',
-];
+interface DisagreementCase {
+  case_id: number;
+  patch_index: number;
+  case_type: string;
+  sub_type: string;
+  model_prob: number;
+  rule_label: number;
+  model_pred: number;
+  pos_pixels: number;
+  cpr_mean: number;
+  dop_mean: number;
+}
 
 export default function FailureCasesPage() {
+  const gradcam = getGradCamData();
+  const seg = getSegmentationUncertaintyData();
+  const spriteMeta = getSpriteManifestData();
+
+  const cab = seg.circularity_ablation;
+  const agr = cab.agreement_stats;
+  const disagreements: DisagreementCase[] = cab.disagreement_cases;
+  const failureSlots = gradcam.slots.filter((s) => s.slot.startsWith("failure_"));
+
+  const disCols: ColumnDef<DisagreementCase>[] = [
+    {
+      key: "patch",
+      label: "Patch #",
+      sortable: true,
+      numericValue: (r) => r.patch_index,
+      render: (r) => <span className="font-mono font-semibold text-ink">#{r.patch_index}</span>,
+    },
+    {
+      key: "type",
+      label: "Disagreement Type",
+      render: (r) => <span className="font-medium text-ink">{r.case_type}</span>,
+    },
+    {
+      key: "sub",
+      label: "Root Cause Bracket",
+      render: (r) => <span className="text-muted text-xs">{r.sub_type}</span>,
+    },
+    {
+      key: "prob",
+      label: "CustomCNN p",
+      align: "right",
+      sortable: true,
+      higherIsBetter: true,
+      numericValue: (r) => r.model_prob,
+      render: (r) => <span className="font-semibold text-accent">{fmt(r.model_prob, 4)}</span>,
+    },
+    {
+      key: "pos_px",
+      label: "Ice Proxy Px",
+      align: "right",
+      sortable: true,
+      numericValue: (r) => r.pos_pixels,
+      render: (r) => <span className="text-ice-500">{r.pos_pixels}</span>,
+    },
+    {
+      key: "cpr",
+      label: "CPR mean",
+      align: "right",
+      numericValue: (r) => r.cpr_mean,
+      render: (r) => <span className="text-muted">{fmt(r.cpr_mean, 3)}</span>,
+    },
+    {
+      key: "dop",
+      label: "DOP mean",
+      align: "right",
+      numericValue: (r) => r.dop_mean,
+      render: (r) => <span className="text-muted">{fmt(r.dop_mean, 3)}</span>,
+    },
+  ];
+
   return (
-    <div className="space-y-10 py-4">
-      {/* Header */}
-      <div className="border-b border-neutral-800 pb-4">
-        <span className="font-mono text-xs text-neutral-400 uppercase tracking-wider block mb-1">
-          Diagnostics & Caveats // Section 3.6–3.7
-        </span>
-        <h1 className="text-3xl font-light text-neutral-100 tracking-tight">
-          What Went Wrong: Failure Modes & Limitations
-        </h1>
-        <p className="text-xs font-mono text-neutral-400 mt-1 max-w-3xl">
-          Inspection of the four highest-confidence classification failures under a fixed rule (CustomCNN seed 2024, threshold 0.45).
-          Illustrative only; no causal claims.
-        </p>
+    <div className="space-y-12">
+      <PageIntro
+        eyebrow="FAILURE CASES & AMBIGUITY AUDIT"
+        title="Why Confident Predictions Disagree With Proxy Label Boundaries"
+        whatShows={`Model-vs-rule agreement counts across all N=${agr.total_test_patches.toLocaleString("en-US")} frozen test patches, the four highest-confidence Grad-CAM failure slots (#${failureSlots.map((s) => s.patch_idx).join(", #")}), and 8 boundary disagreement archetypes.`}
+        takeaway={`${agr.fp_transition_count} of ${agr.fp_count} CustomCNN false positives (${fmtPct(agr.fp_transition_fraction, 1)}) contain 1–4 candidate-ice pixels right below the discrete >=5 px label boundary—not random background confusion.`}
+        provenance="reports/real/circularity_ablation.json & dashboard/public/data/gradcam/manifest.json"
+      />
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard
+          label="Rule Agreement Rate"
+          value={fmtPct(agr.agreement_rate, 1)}
+          unitOrNote={`${agr.agreement_count.toLocaleString("en-US")} / ${agr.total_test_patches.toLocaleString("en-US")} (TP=${agr.tp_count}, TN=${agr.tn_count})`}
+          provenance="circularity_ablation.json"
+          tone="good"
+        />
+        <StatCard
+          label="False Positives (FP)"
+          value={String(agr.fp_count)}
+          unitOrNote={`${agr.fp_transition_count} sit in 1–4 px band; only ${agr.fp_pure_negative_count} have 0 candidate-ice px.`}
+          provenance="circularity_ablation.json"
+          tone="warning"
+        />
+        <StatCard
+          label="Transition Band of FP"
+          tooltipTerm="Ambiguity Band"
+          value={fmtPct(agr.fp_transition_fraction, 1)}
+          unitOrNote="Disagreements caused by discrete >=5 px label cutoff."
+          provenance="circularity_ablation.json"
+          tone="accent"
+        />
+        <StatCard
+          label="False Negatives (FN)"
+          value={String(agr.fn_count)}
+          unitOrNote="Mainly low-pixel-count positives near the >=5 px floor."
+          provenance="circularity_ablation.json"
+          tone="negative"
+        />
       </div>
 
-      {/* Overlapping-FN Note (strictly per Section 3.6) */}
-      <div className="p-4 rounded border border-neutral-800 bg-neutral-900/40 space-y-2">
-        <div className="flex items-center space-x-2 font-mono text-xs text-amber-400 uppercase font-semibold">
-          <span>Overlapping False Negatives Note (§3.6)</span>
-        </div>
-        <p className="text-xs text-neutral-300 leading-relaxed font-sans">
-          The two most confident misses are overlapping patches from strip 14 (<strong>Patches 275 and 277</strong>, row coordinates 32 px apart at row offset 32; with 64 px patches this is a <strong>50% spatial overlap</strong>, representing the same radar feature seen twice).
-          They score <strong>0.0011</strong> and <strong>0.0035</strong> against the 0.45 threshold.
-        </p>
-        <p className="text-xs text-neutral-400 leading-relaxed font-sans italic">
-          &ldquo;The two most confident misses are overlapping patches from strip 14; this illustrates the TP = 0 on strip 14, it does not explain it.&rdquo;
-          Four patches cannot support physical claims about crater rims or dihedral scattering, and §3.6 correctly labels that as untested.
-        </p>
-      </div>
+      <Callout
+        variant="caveat"
+        title="Discrete patch binarization creates unavoidable borderline errors"
+        provenance="reports/real/circularity_ablation.json"
+      >
+        On raw intensities alone, a patch with 4 candidate-ice pixels looks virtually
+        indistinguishable from a patch labeled positive with 5 candidate-ice pixels.
+        Consequently, {agr.fp_transition_count} of {agr.fp_count} false alarms reflect
+        quantization across the 5-pixel rule rather than total model breakdown.
+      </Callout>
 
-      {/* 4 Failure Patches Side-by-Side (Pure 384x384 WebP, zero letterbox) */}
+      {/* FROZEN TOP-4 FAILURE GRAD-CAM CASES */}
       <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-neutral-800 pb-2 gap-1">
-          <h2 className="font-mono text-xs text-neutral-300 uppercase tracking-wider font-semibold">
-            Highest-Confidence Failures (Top-2 FP, Top-2 FN)
-          </h2>
-          <span className="text-[11px] font-mono text-neutral-500">
-            Selected from CustomCNN seed 2024 (tuned threshold 0.45) · Grad-CAM overlays: illustrative, not evidence of physical meaning
-          </span>
-        </div>
+        <SectionHeader
+          eyebrow="01 · HIGHEST-CONFIDENCE FAILURE MODES (N=2,018)"
+          title={`CustomCNN seed 2024 top false positives (#${failureSlots[0]?.patch_idx}, #${failureSlots[1]?.patch_idx}) & false negatives (#${failureSlots[2]?.patch_idx}, #${failureSlots[3]?.patch_idx})`}
+          subtitle="Slide between HH radar input and CustomCNN Grad-CAM saliency maps exported from frozen checkpoints."
+        />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {FAILURES.map((f) => (
-            <div
-              key={f.type}
-              className="p-5 rounded border border-neutral-800 bg-neutral-900/30 space-y-4"
+          {failureSlots.map((slot) => (
+            <FigureCard
+              key={slot.slot}
+              figureLabel={`${slot.category} · Strip ${slot.strip_id}`}
+              title={`Patch #${slot.patch_idx} — True=${slot.true_label}, p=${fmt(
+                slot.trained_model.score,
+                4
+              )} (Untrained=${fmt(slot.untrained_model.score, 4)})`}
+              caption={`Coordinates [${slot.coords[0]}, ${slot.coords[1]}]. Trained score vs. threshold ${fmt(
+                slot.trained_model.threshold,
+                2
+              )}.`}
+              provenance="gradcam/manifest.json"
             >
-              {/* Header: Patch info only */}
-              <div className="flex items-start justify-between border-b border-neutral-800 pb-3 font-mono text-xs">
-                <div>
-                  <span className="font-bold text-neutral-100 uppercase">{f.type}</span>
-                  <div className="text-[11px] text-neutral-400 mt-0.5">
-                    Patch #{f.patchIdx} · Strip {f.stripId}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <span
-                    className={`inline-block px-2 py-0.5 rounded text-[10px] font-mono font-semibold ${
-                      f.isPositive
-                        ? 'bg-cyan-950 text-cyan-400 border border-cyan-800/80'
-                        : 'bg-neutral-800 text-neutral-300 border border-neutral-700'
-                    }`}
-                  >
-                    Label: {f.labelDesc}
-                  </span>
-                  <div className="text-[11px] text-neutral-300 mt-1 font-mono">
-                    Score: <strong className="text-neutral-100">{f.score.toFixed(4)}</strong> (Th: {f.th})
-                  </div>
-                </div>
-              </div>
-
-              {/* Side-by-side: HH pure pixel & Grad-CAM pure pixel (aspect-square, no letterbox) */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5 text-center">
-                  <span className="font-mono text-[10px] text-neutral-400 block">SAR HH (64×64 px)</span>
-                  <div className="aspect-square rounded border border-neutral-800 overflow-hidden bg-black">
-                    <img
-                      src={withBasePath(f.hhImg)}
-                      alt={`Patch ${f.patchIdx} HH`}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5 text-center">
-                  <span className="font-mono text-[10px] text-neutral-400 block">Grad-CAM Overlay</span>
-                  <div className="aspect-square rounded border border-neutral-800 overflow-hidden bg-black">
-                    <img
-                      src={withBasePath(f.overlayImg)}
-                      alt={`Grad-CAM Patch ${f.patchIdx}`}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-1 text-[11px] font-mono text-neutral-500 flex justify-between">
-                <span>Resolution: 384×384 pure WebP</span>
-                <span>Layer: conv3 activation (illustrative, not evidence of physical meaning)</span>
-              </div>
-            </div>
+              <ComparisonSlider
+                beforeImage={withBasePath(`/${slot.base_image}`)}
+                afterImage={withBasePath(`/${slot.trained_model.gradcam_image}`)}
+                beforeLabel="Raw HH Patch"
+                afterLabel="Trained Grad-CAM"
+              />
+            </FigureCard>
           ))}
         </div>
       </section>
 
-      {/* Limitations List from section3_analysis.md */}
-      <section className="p-5 rounded border border-neutral-800 bg-neutral-900/20 space-y-3">
-        <h2 className="font-mono text-xs text-neutral-300 uppercase tracking-wider font-semibold border-b border-neutral-800 pb-2">
-          Methodological Limitations (§3.7)
-        </h2>
+      {/* 8 DISAGREEMENT CASES TABLE + SPRITE GALLERY */}
+      <section className="space-y-4">
+        <SectionHeader
+          eyebrow="02 · BOUNDARY DISAGREEMENT CASE STUDIES"
+          title="Eight diagnostic patches contrasting CustomCNN vs. Polarimetric Proxy Rule"
+          subtitle="Inspect HH backscatter textures directly alongside CPR/DOP stats."
+        />
 
-        <ul className="space-y-2 font-sans text-xs text-neutral-300 leading-relaxed">
-          {LIMITATIONS.map((lim, idx) => (
-            <li key={idx} className="flex items-start space-x-2.5">
-              <span className="font-mono text-cyan-400 text-xs font-bold mt-0.5">•</span>
-              <span>{lim}</span>
-            </li>
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
+          {disagreements.map((dc) => (
+            <div
+              key={dc.case_id}
+              className="rounded-md border border-line bg-surface-elevated p-2 text-center space-y-1.5 text-[11px]"
+            >
+              <PatchSprite
+                patchIdx={dc.patch_index}
+                channel="hh"
+                size={84}
+                cols={spriteMeta.cols}
+                rows={spriteMeta.rows}
+                perSheet={spriteMeta.per_sheet}
+                className="mx-auto"
+              />
+              <div className="font-mono font-semibold text-ink numeral">
+                #{dc.patch_index}
+              </div>
+              <div className="font-mono text-[10px] text-accent numeral">
+                p={fmt(dc.model_prob, 2)} · {dc.pos_pixels}px
+              </div>
+            </div>
           ))}
-        </ul>
+        </div>
+
+        <DataTable
+          rows={disagreements}
+          columns={disCols}
+          rowKey={(r) => String(r.case_id)}
+          caption="Exhaustive breakdown of representative FP/FN disagreement archetypes (reports/real/circularity_ablation.json)."
+        />
       </section>
     </div>
   );

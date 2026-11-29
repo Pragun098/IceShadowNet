@@ -1,771 +1,831 @@
-'use client';
+"use client";
 
-import React, { useState } from 'react';
-import { getResultsData, getTrainingCurvesData } from '../../lib/data';
-import { Tooltip } from '../../components/Tooltip';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import React, { useMemo, useState } from "react";
+import {
+  getArchivedMidsemData,
+  getDatasetSummaryData,
+  getResultsData,
+  getSegmentationUncertaintyData,
+  fmt,
+  fmtPct,
+  fmtSigned,
+} from "../../lib/data";
+import { PageIntro } from "../../components/PageIntro";
+import { SectionHeader } from "../../components/SectionHeader";
+import { Callout } from "../../components/Callout";
+import { FigureCard } from "../../components/FigureCard";
+import { DataTable, ColumnDef } from "../../components/DataTable";
+import { Tooltip } from "../../components/Tooltip";
+
+function stats(vals: number[]) {
+  const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+  const variance =
+    vals.reduce((a, b) => a + (b - mean) * (b - mean), 0) / vals.length;
+  return { mean, std: Math.sqrt(variance) };
+}
+
+type SplitView = "cv5" | "full" | "clean";
+
+interface SeedRow {
+  model: string;
+  seed: string;
+  roc_auc: number;
+  pr_auc: number;
+  f1: number;
+  mcc: number;
+  balanced_accuracy: number;
+  params: string;
+  isBaseline?: boolean;
+}
+
+interface StripModelRow {
+  model: string;
+  val_th: number;
+  pooled_roc: number;
+  s0: number;
+  s8: number;
+  s15: number;
+  spread: number;
+}
 
 export default function ResultsPage() {
   const results = getResultsData();
-  const curves = getTrainingCurvesData();
+  const dataset = getDatasetSummaryData();
+  const seg = getSegmentationUncertaintyData();
+  const archived = getArchivedMidsemData();
 
-  const [splitMode, setSplitMode] = useState<'primary' | 'clean'>('primary');
-  const [showFullStats, setShowFullStats] = useState(false);
+  const [splitView, setSplitView] = useState<SplitView>("cv5");
 
-  // Collapsible sections (closed by default)
-  const [showAllRuns, setShowAllRuns] = useState(false);
-  const [showTrainingCurves, setShowTrainingCurves] = useState(false);
-  const [showPretrainedStudy, setShowPretrainedStudy] = useState(false);
-  const [showPerStrip, setShowPerStrip] = useState(false);
+  const cvRows = seg.block6_stats.five_fold_cv;
+  const bootRows = seg.block6_stats.paired_subblock_bootstrap;
+  const fairness = seg.label_efficiency_fairness;
+  const lrBase = results.baselines.primary.find((b) =>
+    b.model.includes("Logistic Regression")
+  )!;
+  const dtBase = results.baselines.primary.find((b) =>
+    b.model.includes("Decision Tree")
+  )!;
+  const lrClean = results.baselines.clean.find((b) =>
+    b.model.includes("Logistic Regression")
+  )!;
 
-  const runs = results.runs || [];
-  const baselines = (splitMode === 'primary' ? results.baselines.primary : results.baselines.clean) || [];
-  const perStripTable = results.per_strip_table || [];
+  // Compute Chart 1 bars purely from JSON
+  const chartBars = useMemo(() => {
+    if (splitView === "cv5") {
+      const models = [
+        "CustomCNN",
+        "LogisticRegression",
+        "ResNet_scratch",
+        "IceUNet_mean_prob",
+      ];
+      return models.map((m) => {
+        const sub = cvRows.filter((r) => r.model === m);
+        const s = stats(sub.map((x) => x.roc_auc));
+        return {
+          name: m === "IceUNet_mean_prob" ? "IceUNet (mean p)" : m,
+          roc: s.mean,
+          err: s.std,
+          pr: stats(sub.map((x) => x.pr_auc)).mean,
+        };
+      });
+    }
 
-  const lrBaseline = baselines.find((b: any) => b.model.includes('Logistic Regression'));
-  const lrAuc = lrBaseline ? lrBaseline.roc_auc : 0.7314;
-  const lrF1 = lrBaseline ? lrBaseline.f1 : 0.5145;
+    const useClean = splitView === "clean";
+    const summary = results.summary_by_config;
+    const cnnS = useClean ? summary.CustomCNN.clean : summary.CustomCNN.primary;
+    const resS = useClean
+      ? summary.ResNet_scratch.clean
+      : summary.ResNet_scratch.primary;
+    const preS = useClean
+      ? summary.ResNet_pretrained.clean
+      : summary.ResNet_pretrained.primary;
+    const lr = useClean ? lrClean : lrBase;
 
-  const summary = results.summary_by_config as Record<string, any>;
-  const cnnStat = splitMode === 'primary' ? summary.CustomCNN.primary : summary.CustomCNN.clean;
-  const scratchStat = splitMode === 'primary' ? summary.ResNet_scratch.primary : summary.ResNet_scratch.clean;
-  const v2aStat = summary.ResNet_pretrained_v2a
-    ? (splitMode === 'primary' ? summary.ResNet_pretrained_v2a.primary : summary.ResNet_pretrained_v2a.clean)
-    : summary.ResNet_pretrained[splitMode === 'primary' ? 'primary' : 'clean'];
+    return [
+      {
+        name: "CustomCNN",
+        roc: cnnS.roc_auc.mean,
+        err: cnnS.roc_auc.std,
+        pr: cnnS.pr_auc.mean,
+      },
+      {
+        name: "ResNet_scratch",
+        roc: resS.roc_auc.mean,
+        err: resS.roc_auc.std,
+        pr: resS.pr_auc.mean,
+      },
+      {
+        name: "Logistic Regression",
+        roc: lr.roc_auc,
+        err: 0,
+        pr: lr.pr_auc,
+      },
+      {
+        name: "ResNet_pretrained",
+        roc: preS.roc_auc.mean,
+        err: preS.roc_auc.std,
+        pr: preS.pr_auc.mean,
+      },
+    ];
+  }, [splitView, cvRows, results, lrBase, lrClean]);
 
-  // Chart configs (ORACLE strictly excluded)
-  const chartConfigs = [
+  // Seed & baseline rows for sortable DataTable
+  const seedAndBaselineRows: SeedRow[] = useMemo(() => {
+    const out: SeedRow[] = results.runs.map((r) => ({
+      model: r.model,
+      seed: String(r.seed),
+      roc_auc: r.test_primary.roc_auc,
+      pr_auc: r.test_primary.pr_auc,
+      f1: r.test_primary.f1,
+      mcc: r.test_primary.mcc,
+      balanced_accuracy: r.test_primary.balanced_accuracy,
+      params: r.params ? r.params.toLocaleString("en-US") : "—",
+    }));
+    out.push({
+      model: "Logistic Regression (balanced)",
+      seed: "det.",
+      roc_auc: lrBase.roc_auc,
+      pr_auc: lrBase.pr_auc,
+      f1: lrBase.f1,
+      mcc: lrBase.mcc,
+      balanced_accuracy: lrBase.balanced_accuracy,
+      params: `${dataset.model_params.LogisticRegression_features} feat`,
+      isBaseline: true,
+    });
+    out.push({
+      model: "Decision Tree (depth=3)",
+      seed: "det.",
+      roc_auc: dtBase.roc_auc,
+      pr_auc: dtBase.pr_auc,
+      f1: dtBase.f1,
+      mcc: dtBase.mcc,
+      balanced_accuracy: dtBase.balanced_accuracy,
+      params: `${dataset.model_params.DecisionTree_features} feat`,
+      isBaseline: true,
+    });
+    return out;
+  }, [results.runs, lrBase, dtBase, dataset.model_params]);
+
+  const seedColumns: ColumnDef<SeedRow>[] = [
     {
-      name: 'CustomCNN',
-      auc: cnnStat.roc_auc.mean,
-      std: cnnStat.roc_auc.std,
-      f1: cnnStat.f1.mean,
-      desc: '618K params',
+      key: "model",
+      label: "Model",
+      render: (r) => (
+        <span className={r.isBaseline ? "text-muted font-medium" : "font-semibold text-ink"}>
+          {r.model}
+        </span>
+      ),
     },
     {
-      name: 'ResNet_scratch',
-      auc: scratchStat.roc_auc.mean,
-      std: scratchStat.roc_auc.std,
-      f1: scratchStat.f1.mean,
-      desc: '11.2M params',
+      key: "seed",
+      label: "Seed",
+      render: (r) => <span className="font-mono text-xs text-muted">{r.seed}</span>,
     },
-    ...(summary.ResNet_pretrained_v2a ? [{
-      name: 'ResNet_v2a (fixed)',
-      auc: v2aStat.roc_auc.mean,
-      std: v2aStat.roc_auc.std,
-      f1: v2aStat.f1.mean,
-      desc: '10.5M params',
-    }] : []),
-    ...(summary.ResNet_pretrained_v2b ? [{
-      name: 'ResNet_v2b (diff-lr)',
-      auc: (splitMode === 'primary' ? summary.ResNet_pretrained_v2b.primary : summary.ResNet_pretrained_v2b.clean).roc_auc.mean,
-      std: (splitMode === 'primary' ? summary.ResNet_pretrained_v2b.primary : summary.ResNet_pretrained_v2b.clean).roc_auc.std,
-      f1: (splitMode === 'primary' ? summary.ResNet_pretrained_v2b.primary : summary.ResNet_pretrained_v2b.clean).f1.mean,
-      desc: '10.5M params',
-    }] : []),
     {
-      name: 'ResNet_orig (buggy)',
-      auc: (splitMode === 'primary' ? summary.ResNet_pretrained.primary : summary.ResNet_pretrained.clean).roc_auc.mean,
-      std: (splitMode === 'primary' ? summary.ResNet_pretrained.primary : summary.ResNet_pretrained.clean).roc_auc.std,
-      f1: (splitMode === 'primary' ? summary.ResNet_pretrained.primary : summary.ResNet_pretrained.clean).f1.mean,
-      desc: '11.2M params',
+      key: "params",
+      label: "Params",
+      align: "right",
+      render: (r) => <span className="text-xs text-muted">{r.params}</span>,
+    },
+    {
+      key: "roc_auc",
+      label: "ROC-AUC",
+      align: "right",
+      sortable: true,
+      higherIsBetter: true,
+      tooltipTerm: "ROC-AUC",
+      numericValue: (r) => r.roc_auc,
+      render: (r, isBest) => (
+        <span className={isBest ? "font-bold text-accent" : "text-ink"}>
+          {fmt(r.roc_auc, 4)}
+        </span>
+      ),
+    },
+    {
+      key: "pr_auc",
+      label: "PR-AUC",
+      align: "right",
+      sortable: true,
+      higherIsBetter: true,
+      tooltipTerm: "PR-AUC",
+      numericValue: (r) => r.pr_auc,
+      render: (r, isBest) => (
+        <span className={isBest ? "font-bold text-accent" : "text-ink"}>
+          {fmt(r.pr_auc, 4)}
+        </span>
+      ),
+    },
+    {
+      key: "f1",
+      label: "F1",
+      align: "right",
+      sortable: true,
+      higherIsBetter: true,
+      numericValue: (r) => r.f1,
+      render: (r, isBest) => (
+        <span className={isBest ? "font-bold text-good" : "text-ink"}>
+          {fmt(r.f1, 4)}
+        </span>
+      ),
+    },
+    {
+      key: "mcc",
+      label: "MCC",
+      align: "right",
+      sortable: true,
+      higherIsBetter: true,
+      numericValue: (r) => r.mcc,
+      render: (r, isBest) => (
+        <span className={isBest ? "font-bold text-good" : "text-muted"}>
+          {fmt(r.mcc, 4)}
+        </span>
+      ),
+    },
+    {
+      key: "bal_acc",
+      label: "Bal Acc",
+      align: "right",
+      sortable: true,
+      higherIsBetter: true,
+      numericValue: (r) => r.balanced_accuracy,
+      render: (r) => <span className="text-muted">{fmt(r.balanced_accuracy, 4)}</span>,
     },
   ];
 
+  // Per-strip held-out comparison table (Strips 0, 8, 15)
+  const stripRows: StripModelRow[] = useMemo(() => {
+    return (seg.block6_stats.per_strip_frozen || []).map((entry) => {
+      const s0 = entry.strips["0"].roc_auc;
+      const s8 = entry.strips["8"].roc_auc;
+      const s15 = entry.strips["15"].roc_auc;
+      return {
+        model: entry.model,
+        val_th: entry.val_th,
+        pooled_roc: entry.pooled_roc,
+        s0,
+        s8,
+        s15,
+        spread: Math.max(s0, s8, s15) - Math.min(s0, s8, s15),
+      };
+    });
+  }, [seg.block6_stats.per_strip_frozen]);
+
+  const stripColumns: ColumnDef<StripModelRow>[] = [
+    {
+      key: "model",
+      label: "Frozen Ensemble / Baseline",
+      render: (r) => <span className="font-semibold text-ink">{r.model}</span>,
+    },
+    {
+      key: "val_th",
+      label: "Val Th",
+      align: "right",
+      numericValue: (r) => r.val_th,
+      render: (r) => <span className="text-muted">{fmt(r.val_th, 2)}</span>,
+    },
+    {
+      key: "pooled",
+      label: "Pooled ROC",
+      align: "right",
+      sortable: true,
+      higherIsBetter: true,
+      numericValue: (r) => r.pooled_roc,
+      render: (r, isBest) => (
+        <span className={isBest ? "font-bold text-accent" : "text-ink"}>
+          {fmt(r.pooled_roc, 4)}
+        </span>
+      ),
+    },
+    {
+      key: "s0",
+      label: "Strip 0 ROC",
+      align: "right",
+      sortable: true,
+      higherIsBetter: true,
+      numericValue: (r) => r.s0,
+      render: (r, isBest) => (
+        <span className={isBest ? "font-bold text-ice-500" : "text-ink"}>
+          {fmt(r.s0, 4)}
+        </span>
+      ),
+    },
+    {
+      key: "s8",
+      label: "Strip 8 ROC",
+      align: "right",
+      sortable: true,
+      higherIsBetter: true,
+      numericValue: (r) => r.s8,
+      render: (r, isBest) => (
+        <span className={isBest ? "font-bold text-accent" : "text-muted"}>
+          {fmt(r.s8, 4)}
+        </span>
+      ),
+    },
+    {
+      key: "s15",
+      label: "Strip 15 ROC",
+      align: "right",
+      sortable: true,
+      higherIsBetter: true,
+      numericValue: (r) => r.s15,
+      render: (r, isBest) => (
+        <span className={isBest ? "font-bold text-accent" : "text-muted"}>
+          {fmt(r.s15, 4)}
+        </span>
+      ),
+    },
+    {
+      key: "spread",
+      label: "Max-Min",
+      align: "right",
+      sortable: true,
+      higherIsBetter: false,
+      numericValue: (r) => r.spread,
+      render: (r) => <span className="text-warning">{fmt(r.spread, 4)}</span>,
+    },
+  ];
+
+  // Fairness-fixed label efficiency series
+  const labelEffSeries = useMemo(() => {
+    const models = [
+      { id: "CustomCNN", label: "CustomCNN (3-conv)", color: "var(--accent)" },
+      { id: "ResNet_SSL", label: "ResNet-18 SimCLR SSL", color: "var(--ice)" },
+      { id: "ResNet_scratch", label: "ResNet-18 Scratch", color: "var(--good)" },
+      { id: "ResNet_pretrained", label: "ResNet-18 ImageNet", color: "var(--warning)" },
+      { id: "LogisticRegression", label: "Logistic Regression", color: "var(--text-muted)" },
+    ];
+    return models.map((m) => ({
+      ...m,
+      pts: fairness.summary
+        .filter((s) => s.model === m.id)
+        .sort((a, b) => a.percent - b.percent),
+    }));
+  }, [fairness.summary]);
+
+  const cnnVsLr = bootRows.find((b) => b.pair === "CustomCNN - LogisticRegression")!;
+
   return (
-    <div className="space-y-8 py-4">
-      {/* Header & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-800 pb-4">
-        <div>
-          <span className="font-mono text-xs text-neutral-400 uppercase tracking-wider block mb-1">
-            Statistical Benchmarking // Section 3 Analysis
-          </span>
-          <h1 className="text-3xl font-light text-neutral-100 tracking-tight">
-            Benchmark Results
-          </h1>
-          <p className="text-xs font-mono text-neutral-400 mt-1">
-            Spatial block-bootstrap 95% CI: <strong className="text-neutral-200">3 test strips, 10 distinct resamples</strong>. Negative result reported.
-          </p>
-        </div>
+    <div className="space-y-10">
+      <PageIntro
+        eyebrow="BENCHMARK RESULTS"
+        title="Patch Discrimination, Bootstrap Uncertainty, and Label Efficiency"
+        whatShows={`Multi-seed classification performance on N=${dataset.counts.test.patches.toLocaleString("en-US")} frozen along-track test patches across Strips ${dataset.config.test_strips.join(", ")}, 5-fold strip CV, paired sub-block bootstrap ΔROC CIs (N=${cnnVsLr.n_subblocks} blocks), and fairness-fixed 10%–100% label curves.`}
+        takeaway="CustomCNN and a 3-feature Logistic Regression statistically overlap across 5-fold CV and paired sub-blocks (CI crosses zero); ImageNet transfer consistently lags scratch and SSL features."
+        provenance="reports/real/training_summary.json, baseline_results.json, block6_stats.json, label_efficiency_fairness.json"
+      />
 
-        {/* Dataset Split Mode Toggle */}
-        <div className="flex bg-neutral-900 border border-neutral-800 p-1 rounded">
-          <button
-            onClick={() => setSplitMode('primary')}
-            className={`px-3 py-1 text-xs font-mono rounded transition ${
-              splitMode === 'primary'
-                ? 'bg-neutral-800 text-neutral-100 border border-neutral-700 font-medium'
-                : 'text-neutral-400 hover:text-neutral-200'
-            }`}
+      <Callout
+        variant="finding"
+        title={`No statistically significant gain over Logistic Regression (Δ = ${fmtSigned(
+          cnnVsLr.delta_roc_auc,
+          4
+        )} [${fmtSigned(cnnVsLr.delta_roc_ci[0], 4)}, ${fmtSigned(
+          cnnVsLr.delta_roc_ci[1],
+          4
+        )}])`}
+        provenance="reports/real/block6_stats.json §paired_subblock_bootstrap"
+      >
+        On raw [HH, HV, VV] log10 intensities, most discriminative signal resides
+        in cross-polarized vs. co-polarized power differences rather than complex
+        spatial shapes. Scaling from 3 linear weights to{" "}
+        <span className="font-mono numeral">
+          {dataset.model_params.ResNet_scratch.toLocaleString("en-US")}
+        </span>{" "}
+        ResNet-18 weights yields no consistent improvement.
+      </Callout>
+
+      {/* CHART 1 & CHART 2 GRID */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-7">
+          <FigureCard
+            figureLabel="Figure 1 · Patch Discrimination Across Splits"
+            title="CustomCNN and Logistic Regression overlap across 5-fold CV and held-out splits"
+            caption="Vertical error bars show ±1 SD across 5 CV folds or 3 random seeds (42, 123, 2024). Dashed reference line marks random ranking (ROC-AUC = 0.50)."
+            whatAmILookingAt="Switch between 5-fold CV (honest multi-strip mean), Full Held-Out Test (all 2,018 patches including the 1–4 px ambiguity band), and Clean Test (ambiguous boundary patches excluded)."
+            provenance="reports/real/block6_stats.json & training_summary.json"
           >
-            Full Test (N=338)
-          </button>
-          <button
-            onClick={() => setSplitMode('clean')}
-            className={`px-3 py-1 text-xs font-mono rounded transition ${
-              splitMode === 'clean'
-                ? 'bg-neutral-800 text-neutral-100 border border-neutral-700 font-medium'
-                : 'text-neutral-400 hover:text-neutral-200'
-            }`}
-          >
-            Clean Test (N=205)
-          </button>
-        </div>
-      </div>
-
-      {/* 4 Verdict Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* CustomCNN */}
-        <div className="p-4 rounded border border-neutral-800 bg-neutral-900/40 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-xs uppercase tracking-wider text-cyan-400 font-semibold">
-              CustomCNN
-            </span>
-            <span className="font-mono text-[10px] text-neutral-500">618K params</span>
-          </div>
-          <div className="flex items-baseline space-x-2">
-            <span className="text-2xl font-light font-mono text-neutral-100">
-              {cnnStat.roc_auc.mean.toFixed(3)}
-            </span>
-            <span className="text-xs font-mono text-neutral-400">
-              ± {cnnStat.roc_auc.std.toFixed(3)}
-            </span>
-            <Tooltip term="ROC-AUC" />
-          </div>
-          <div className="text-[11px] font-mono text-neutral-400">
-            F1: <strong className="text-neutral-200">{cnnStat.f1.mean.toFixed(3)}</strong> ± {cnnStat.f1.std.toFixed(3)}
-          </div>
-          <p className="text-xs text-neutral-300 border-t border-neutral-800/80 pt-2 leading-relaxed">
-            Matches ResNet at ~18× fewer parameters; early-stopping signal noisy.
-          </p>
-        </div>
-
-        {/* ResNet_scratch */}
-        <div className="p-4 rounded border border-neutral-800 bg-neutral-900/40 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-xs uppercase tracking-wider text-neutral-300 font-semibold">
-              ResNet_scratch
-            </span>
-            <span className="font-mono text-[10px] text-neutral-500">11.2M params</span>
-          </div>
-          <div className="flex items-baseline space-x-2">
-            <span className="text-2xl font-light font-mono text-neutral-100">
-              {scratchStat.roc_auc.mean.toFixed(3)}
-            </span>
-            <span className="text-xs font-mono text-neutral-400">
-              ± {scratchStat.roc_auc.std.toFixed(3)}
-            </span>
-            <Tooltip term="ROC-AUC" />
-          </div>
-          <div className="text-[11px] font-mono text-neutral-400">
-            F1: <strong className="text-neutral-200">{scratchStat.f1.mean.toFixed(3)}</strong> ± {scratchStat.f1.std.toFixed(3)}
-          </div>
-          <p className="text-xs text-neutral-300 border-t border-neutral-800/80 pt-2 leading-relaxed">
-            Statistical tie with CustomCNN; no advantage from 11.2M parameters.
-          </p>
-        </div>
-
-        {/* ResNet_pretrained v2a */}
-        <div className="p-4 rounded border border-neutral-800 bg-neutral-900/40 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-xs uppercase tracking-wider text-neutral-400 font-semibold">
-              ResNet_pretrained v2a
-            </span>
-            <span className="font-mono text-[10px] text-neutral-500">10.5M params</span>
-          </div>
-          <div className="flex items-baseline space-x-2">
-            <span className="text-2xl font-light font-mono text-neutral-100">
-              {v2aStat.roc_auc.mean.toFixed(3)}
-            </span>
-            <span className="text-xs font-mono text-neutral-400">
-              ± {v2aStat.roc_auc.std.toFixed(3)}
-            </span>
-            <Tooltip term="ROC-AUC" />
-          </div>
-          <div className="text-[11px] font-mono text-neutral-400">
-            F1: <strong className="text-neutral-200">{v2aStat.f1.mean.toFixed(3)}</strong> ± {v2aStat.f1.std.toFixed(3)}
-          </div>
-          <p className="text-xs text-neutral-300 border-t border-neutral-800/80 pt-2 leading-relaxed">
-            ImageNet features failed to transfer; test AUC below scratch models.
-          </p>
-        </div>
-
-        {/* Logistic Regression */}
-        <div className="p-4 rounded border border-neutral-800 bg-neutral-900/40 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-xs uppercase tracking-wider text-neutral-300 font-semibold">
-              Logistic Regression
-            </span>
-            <span className="font-mono text-[10px] text-neutral-500">Linear baseline</span>
-          </div>
-          <div className="flex items-baseline space-x-2">
-            <span className="text-2xl font-light font-mono text-neutral-100">
-              {lrAuc.toFixed(3)}
-            </span>
-            <span className="text-xs font-mono text-neutral-500">
-              (deterministic)
-            </span>
-            <Tooltip term="ROC-AUC" />
-          </div>
-          <div className="text-[11px] font-mono text-neutral-400">
-            F1: <strong className="text-neutral-200">{lrF1.toFixed(3)}</strong>
-          </div>
-          <p className="text-xs text-neutral-300 border-t border-neutral-800/80 pt-2 leading-relaxed">
-            Simple linear baseline; deep models show no statistically distinct advantage.
-          </p>
-        </div>
-      </div>
-
-      {/* SVG Bar Chart with Horizontal Reference Lines (ORACLE strictly excluded) */}
-      <section className="p-6 rounded border border-neutral-800 bg-neutral-900/30 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-neutral-800/80 pb-3">
-          <div>
-            <span className="font-mono text-xs text-neutral-300 uppercase tracking-wider font-semibold">
-              Test ROC-AUC Comparison
-            </span>
-            <span className="text-xs text-neutral-500 ml-2 font-mono">
-              (Mean ± Seed-Std across seeds 42, 123, 2024)
-            </span>
-          </div>
-          <div className="flex items-center space-x-4 font-mono text-xs text-neutral-400">
-            <div className="flex items-center space-x-1.5">
-              <span className="w-4 h-0.5 bg-neutral-400 border-t border-dashed border-neutral-300"></span>
-              <span>LR baseline: <strong className="text-neutral-200">{lrAuc.toFixed(3)}</strong></span>
-            </div>
-            <div className="flex items-center space-x-1.5">
-              <span className="w-4 h-0.5 bg-neutral-600 border-t border-dotted border-neutral-500"></span>
-              <span>Coin flip: <strong className="text-neutral-400">0.500</strong></span>
-            </div>
-          </div>
-        </div>
-
-        <MinimalBarChart configs={chartConfigs} lrBaseline={lrAuc} yDomain={[0.45, 0.85]} />
-      </section>
-
-      {/* 3 Bullet Takeaways from section3_analysis.md */}
-      <section className="p-5 rounded border border-neutral-800 bg-neutral-900/20 space-y-3">
-        <h2 className="font-mono text-xs text-neutral-300 uppercase tracking-wider font-semibold">
-          Key Analysis Takeaways (Section 3)
-        </h2>
-        <ul className="space-y-2 text-xs text-neutral-300 leading-relaxed font-sans">
-          <li className="flex items-start space-x-2">
-            <span className="text-cyan-400 font-mono font-bold">1.</span>
-            <div>
-              <strong className="text-neutral-100">No deep model is clearly better than Logistic Regression:</strong>{' '}
-              The AUC gap between CustomCNN (0.756) and Logistic Regression (0.731) is under two seed standard deviations.
-              Because the test set has only 3 along-track strips, spatial block-bootstrap confidence intervals overlap completely (3 strips, 10 distinct resamples).
-              We report this as a negative result, not a ranking.
-            </div>
-          </li>
-          <li className="flex items-start space-x-2">
-            <span className="text-cyan-400 font-mono font-bold">2.</span>
-            <div>
-              <strong className="text-neutral-100">CustomCNN ties ResNet_scratch with 18× fewer parameters:</strong>{' '}
-              Test ROC-AUC differs by only 0.003 against a seed standard deviation of ~0.013.
-              CustomCNN has 618K trainable parameters versus 11.2M in ResNet-18, achieving the same discriminative skill with
-              substantially lower model complexity.
-            </div>
-          </li>
-          <li className="flex items-start space-x-2">
-            <span className="text-cyan-400 font-mono font-bold">3.</span>
-            <div>
-              <strong className="text-neutral-100">ImageNet pretraining failed to transfer:</strong>{' '}
-              Fixing freeze and channel-averaging bugs in v2a restored validation AUC to 0.666, but test ROC-AUC reached only
-              0.688 ± 0.021, remaining well below scratch models. The v2a and v2b F1 scores hover near the all-positive baseline (0.460).
-            </div>
-          </li>
-        </ul>
-      </section>
-
-      {/* Collapsible Section 1: All Runs Table (closed by default) */}
-      <section className="rounded border border-neutral-800 bg-neutral-900/30 overflow-hidden">
-        <button
-          onClick={() => setShowAllRuns(!showAllRuns)}
-          className="w-full p-4 flex items-center justify-between text-left hover:bg-neutral-800/30 transition border-b border-neutral-800/80"
-        >
-          <div className="flex items-center space-x-2">
-            {showAllRuns ? (
-              <ChevronDown className="w-4 h-4 text-cyan-400" />
-            ) : (
-              <ChevronRight className="w-4 h-4 text-neutral-500" />
-            )}
-            <span className="font-mono text-xs font-semibold uppercase tracking-wider text-neutral-200">
-              All Runs & Per-Seed Checkpoint Metrics
-            </span>
-          </div>
-          <span className="text-[11px] font-mono text-neutral-500">
-            {showAllRuns ? 'Click to hide table' : 'Click to inspect 15 deep runs + baselines'}
-          </span>
-        </button>
-
-        {showAllRuns && (
-          <div className="p-4 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-mono text-neutral-400">
-                Spatial block-bootstrap 95% CIs: 3 strips, 10 distinct resamples.
-              </span>
-              <button
-                onClick={() => setShowFullStats(!showFullStats)}
-                className="px-2.5 py-1 text-xs font-mono bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 rounded transition"
-              >
-                {showFullStats ? 'Compact View (5 Cols)' : 'Show Full Statistics (CIs, PR-AUC, Support)'}
-              </button>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left font-mono text-xs">
-                <thead className="bg-neutral-950 text-neutral-400 uppercase border-b border-neutral-800 text-[11px]">
-                  <tr>
-                    <th className="py-2.5 px-3">Model</th>
-                    <th className="py-2.5 px-2">Seed</th>
-                    <th className="py-2.5 px-3">Test ROC-AUC</th>
-                    <th className="py-2.5 px-3">Test F1</th>
-                    <th className="py-2.5 px-2">Val AUC</th>
-                    {showFullStats && (
-                      <>
-                        <th className="py-2.5 px-3 whitespace-nowrap">ROC-AUC 95% CI</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">PR-AUC (95% CI)</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">F1 95% CI</th>
-                        <th className="py-2.5 px-2">Tuned Th</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">Support</th>
-                      </>
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-800/60">
-                  {runs.map((r: any) => {
-                    const m = splitMode === 'primary' ? r.test_primary : r.test_clean;
-                    const isOriginalPretrained = r.model === 'ResNet_pretrained';
-                    const displayName = isOriginalPretrained
-                      ? 'ResNet_pretrained (original, buggy freeze)'
-                      : r.model;
-
-                    return (
-                      <tr key={`${r.model}_${r.seed}`} className="hover:bg-neutral-800/20 transition">
-                        <td className="py-2 px-3 text-neutral-200 font-medium">
-                          {displayName}
-                        </td>
-                        <td className="py-2 px-2 text-neutral-400">{r.seed}</td>
-                        <td className="py-2 px-3 font-semibold text-neutral-100">
-                          {m.roc_auc.toFixed(4)}
-                        </td>
-                        <td className="py-2 px-3 text-neutral-200">
-                          {m.f1.toFixed(4)}
-                        </td>
-                        <td className="py-2 px-2 text-neutral-400">
-                          {r.val_auc.toFixed(4)}
-                        </td>
-
-                        {showFullStats && (
-                          <>
-                            <td className="py-2 px-3 whitespace-nowrap text-neutral-400">
-                              {formatCI(m.roc_auc, m.roc_auc_ci)}
-                            </td>
-                            <td className="py-2 px-3 whitespace-nowrap text-neutral-400">
-                              {m.pr_auc.toFixed(4)} {m.pr_auc_ci}
-                            </td>
-                            <td className="py-2 px-3 whitespace-nowrap text-neutral-400">
-                              {formatCI(m.f1, m.f1_default_ci)}
-                            </td>
-                            <td className="py-2 px-2 text-neutral-300">
-                              {r.tuned_th.toFixed(2)}
-                            </td>
-                            <td className="py-2 px-3 whitespace-nowrap text-[10px] text-neutral-500">
-                              {m.support}
-                            </td>
-                          </>
-                        )}
-                      </tr>
-                    );
-                  })}
-
-                  {/* Baselines */}
-                  {baselines.map((b: any) => (
-                    <tr key={b.model} className="bg-neutral-950/70 text-neutral-300 border-t border-neutral-700/60">
-                      <td className="py-2 px-3 font-medium text-neutral-100">
-                        {b.model}
-                      </td>
-                      <td className="py-2 px-2 text-neutral-600">—</td>
-                      <td className="py-2 px-3 font-semibold text-neutral-100">
-                        {b.roc_auc.toFixed(4)}
-                      </td>
-                      <td className="py-2 px-3 text-neutral-200">
-                        {b.f1.toFixed(4)}
-                      </td>
-                      <td className="py-2 px-2 text-neutral-600">—</td>
-
-                      {showFullStats && (
-                        <>
-                          <td className="py-2 px-3 whitespace-nowrap text-neutral-400">
-                            {formatCI(b.roc_auc, b.roc_auc_ci)}
-                          </td>
-                          <td className="py-2 px-3 whitespace-nowrap text-neutral-400">
-                            {b.pr_auc.toFixed(4)} {b.pr_auc_ci}
-                          </td>
-                          <td className="py-2 px-3 whitespace-nowrap text-neutral-400">
-                            {formatCI(b.f1, b.f1_ci)}
-                          </td>
-                          <td className="py-2 px-2 text-neutral-300">
-                            {b.threshold.toFixed(2)}
-                          </td>
-                          <td className="py-2 px-3 whitespace-nowrap text-[10px] text-neutral-500">
-                            {b.support}
-                          </td>
-                        </>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* Collapsible Section 2: Training Details (closed by default) */}
-      <section className="rounded border border-neutral-800 bg-neutral-900/30 overflow-hidden">
-        <button
-          onClick={() => setShowTrainingCurves(!showTrainingCurves)}
-          className="w-full p-4 flex items-center justify-between text-left hover:bg-neutral-800/30 transition border-b border-neutral-800/80"
-        >
-          <div className="flex items-center space-x-2">
-            {showTrainingCurves ? (
-              <ChevronDown className="w-4 h-4 text-cyan-400" />
-            ) : (
-              <ChevronRight className="w-4 h-4 text-neutral-500" />
-            )}
-            <span className="font-mono text-xs font-semibold uppercase tracking-wider text-neutral-200">
-              Training Details & Convergence Trajectories
-            </span>
-          </div>
-          <span className="text-[11px] font-mono text-neutral-500">
-            {showTrainingCurves ? 'Click to hide curves' : 'Click to inspect early stopping & loss curves'}
-          </span>
-        </button>
-
-        {showTrainingCurves && (
-          <div className="p-4 space-y-4">
-            <p className="text-xs text-neutral-400 leading-relaxed font-sans">
-              Models trained with AdamW and cosine annealing. Early stopping triggered after 5 epochs without validation ROC-AUC improvement.
-              Due to small validation set size (77 positives), early-stopping signal was noisy and triggered early (epochs 1–13 across seeds).
-            </p>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 font-mono text-xs">
-              {curves.runs.map((r: any) => (
-                <div key={`${r.model}_${r.seed}`} className="p-3 rounded border border-neutral-800 bg-neutral-950/60 space-y-1">
-                  <div className="flex justify-between items-center text-neutral-300 font-semibold">
-                    <span>{r.model}</span>
-                    <span className="text-neutral-500 text-[10px]">Seed {r.seed}</span>
-                  </div>
-                  <div className="text-neutral-400 text-[11px]">
-                    Best Epoch: <strong className="text-cyan-400">{r.best_epoch}</strong> (patience=5)
-                  </div>
-                  <div className="space-y-0.5 text-[10px] text-neutral-500 pt-1 border-t border-neutral-900">
-                    {(r.curve ?? []).map((pt: any) => (
-                      <div key={pt.epoch} className="flex justify-between">
-                        <span>Ep {pt.epoch}: loss {pt.val_loss.toFixed(3)}</span>
-                        <span className="text-neutral-300">val AUC {pt.val_auc.toFixed(3)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+            <div className="mb-4 flex flex-wrap gap-1.5">
+              {[
+                { id: "cv5" as const, label: "5-Fold Strip CV" },
+                { id: "full" as const, label: `Full Test (N=${dataset.counts.test.patches.toLocaleString("en-US")})` },
+                { id: "clean" as const, label: `Clean Test (N=${dataset.counts.test.clean_total.toLocaleString("en-US")})` },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSplitView(tab.id)}
+                  className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    splitView === tab.id
+                      ? "border-accent bg-accent text-white"
+                      : "border-line bg-surface text-ink hover:bg-surface-alt"
+                  }`}
+                >
+                  {tab.label}
+                </button>
               ))}
             </div>
-          </div>
-        )}
+
+            {/* Clean SVG Grouped Bar Chart with axis & unit labels */}
+            <svg
+              viewBox="0 0 560 260"
+              role="img"
+              aria-label="ROC-AUC bar comparison across architectures"
+              className="w-full h-auto"
+            >
+              {/* Grid lines */}
+              {[0.5, 0.6, 0.7, 0.8, 0.9, 1.0].map((tick) => {
+                const y = 210 - ((tick - 0.5) / 0.5) * 180;
+                return (
+                  <g key={tick}>
+                    <line
+                      x1="62"
+                      y1={y}
+                      x2="540"
+                      y2={y}
+                      stroke="var(--border)"
+                      strokeDasharray={tick === 0.5 ? "4 3" : "2 3"}
+                    />
+                    <text
+                      x="54"
+                      y={y + 4}
+                      textAnchor="end"
+                      fontSize="10"
+                      fill="var(--text-muted)"
+                      className="font-mono"
+                    >
+                      {tick.toFixed(1)}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Y-Axis unit label */}
+              <text
+                x="16"
+                y="120"
+                transform="rotate(-90 16 120)"
+                textAnchor="middle"
+                fontSize="10"
+                fill="var(--text-muted)"
+                className="font-mono"
+              >
+                ROC-AUC (unitless, 0.5=random)
+              </text>
+
+              {chartBars.map((bar, idx) => {
+                const bw = 54;
+                const gap = 58;
+                const x = 90 + idx * (bw + gap);
+                const h = Math.max(2, ((bar.roc - 0.5) / 0.5) * 180);
+                const y = 210 - h;
+                const errTop = 210 - ((Math.min(1.0, bar.roc + bar.err) - 0.5) / 0.5) * 180;
+                const errBot = 210 - ((Math.max(0.5, bar.roc - bar.err) - 0.5) / 0.5) * 180;
+                const fill =
+                  idx === 0
+                    ? "var(--accent)"
+                    : bar.name.includes("Logistic")
+                    ? "var(--ice)"
+                    : "var(--border-strong)";
+
+                return (
+                  <g key={bar.name}>
+                    <rect
+                      x={x}
+                      y={y}
+                      width={bw}
+                      height={h}
+                      rx="3"
+                      fill={fill}
+                      opacity="0.92"
+                    />
+                    {bar.err > 0 && (
+                      <g stroke="var(--text)" strokeWidth="1.5">
+                        <line x1={x + bw / 2} y1={errTop} x2={x + bw / 2} y2={errBot} />
+                        <line x1={x + bw / 2 - 6} y1={errTop} x2={x + bw / 2 + 6} y2={errTop} />
+                        <line x1={x + bw / 2 - 6} y1={errBot} x2={x + bw / 2 + 6} y2={errBot} />
+                      </g>
+                    )}
+                    <text
+                      x={x + bw / 2}
+                      y={errTop - 6}
+                      textAnchor="middle"
+                      fontSize="11"
+                      fontWeight="600"
+                      fill="var(--text)"
+                      className="font-mono"
+                    >
+                      {bar.roc.toFixed(4)}
+                    </text>
+                    <text
+                      x={x + bw / 2}
+                      y="228"
+                      textAnchor="middle"
+                      fontSize="10"
+                      fill="var(--text)"
+                    >
+                      {bar.name}
+                    </text>
+                    <text
+                      x={x + bw / 2}
+                      y="243"
+                      textAnchor="middle"
+                      fontSize="9"
+                      fill="var(--text-muted)"
+                      className="font-mono"
+                    >
+                      PR {bar.pr.toFixed(3)}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </FigureCard>
+        </div>
+
+        <div className="lg:col-span-5">
+          <FigureCard
+            figureLabel={`Figure 2 · Paired Sub-Block Bootstrap (N=${cnnVsLr.n_subblocks} blocks)`}
+            title="Only ResNet_pretrained trails CustomCNN outside 95% confidence bounds"
+            caption="Block-bootstrap differences (ΔROC-AUC = Model A − Model B) evaluated on non-overlapping spatial sub-blocks along test strips. Vertical dashed line marks Δ = 0 (statistical tie)."
+            whatAmILookingAt="Confidence intervals spanning zero indicate no statistically separable difference; only CustomCNN − ResNet_pretrained excludes zero cleanly."
+            provenance="reports/real/block6_stats.json §paired_subblock_bootstrap"
+          >
+            <svg
+              viewBox="0 0 420 230"
+              role="img"
+              aria-label="Paired bootstrap confidence interval forest plot"
+              className="w-full h-auto"
+            >
+              {/* Scale [-0.04, +0.08] */}
+              {[-0.04, -0.02, 0, 0.02, 0.04, 0.06, 0.08].map((v) => {
+                const x = 155 + ((v + 0.04) / 0.12) * 240;
+                return (
+                  <g key={v}>
+                    <line
+                      x1={x}
+                      y1="20"
+                      x2={x}
+                      y2="190"
+                      stroke={v === 0 ? "var(--accent)" : "var(--border)"}
+                      strokeWidth={v === 0 ? "1.5" : "1"}
+                      strokeDasharray={v === 0 ? "4 3" : "2 3"}
+                    />
+                    <text
+                      x={x}
+                      y="206"
+                      textAnchor="middle"
+                      fontSize="9"
+                      fill="var(--text-muted)"
+                      className="font-mono"
+                    >
+                      {v === 0 ? "0.00" : v.toFixed(2)}
+                    </text>
+                  </g>
+                );
+              })}
+
+              <text
+                x="275"
+                y="222"
+                textAnchor="middle"
+                fontSize="10"
+                fill="var(--text-muted)"
+                className="font-mono"
+              >
+                Paired ΔROC-AUC (95% bootstrap CI)
+              </text>
+
+              {bootRows.map((row, idx) => {
+                const y = 42 + idx * 45;
+                const lo = 155 + ((row.delta_roc_ci[0] + 0.04) / 0.12) * 240;
+                const hi = 155 + ((row.delta_roc_ci[1] + 0.04) / 0.12) * 240;
+                const mid = 155 + ((row.delta_roc_auc + 0.04) / 0.12) * 240;
+                const color = row.roc_separable ? "var(--accent)" : "var(--ice)";
+
+                return (
+                  <g key={row.pair}>
+                    <text x="6" y={y - 2} fontSize="10" fontWeight="600" fill="var(--text)">
+                      {row.pair}
+                    </text>
+                    <text
+                      x="6"
+                      y={y + 12}
+                      fontSize="9"
+                      fill="var(--text-muted)"
+                      className="font-mono"
+                    >
+                      {fmtSigned(row.delta_roc_auc, 4)} [{fmtSigned(row.delta_roc_ci[0], 3)},{" "}
+                      {fmtSigned(row.delta_roc_ci[1], 3)}]
+                    </text>
+                    <line x1={lo} y1={y + 3} x2={hi} y2={y + 3} stroke={color} strokeWidth="2.5" />
+                    <line x1={lo} y1={y - 2} x2={lo} y2={y + 8} stroke={color} strokeWidth="2" />
+                    <line x1={hi} y1={y - 2} x2={hi} y2={y + 8} stroke={color} strokeWidth="2" />
+                    <circle cx={mid} cy={y + 3} r="4.5" fill={color} />
+                  </g>
+                );
+              })}
+            </svg>
+          </FigureCard>
+        </div>
       </section>
 
-      {/* Collapsible Section 3: Pretrained Experiments Breakdown (closed by default) */}
-      <section className="rounded border border-neutral-800 bg-neutral-900/30 overflow-hidden">
-        <button
-          onClick={() => setShowPretrainedStudy(!showPretrainedStudy)}
-          className="w-full p-4 flex items-center justify-between text-left hover:bg-neutral-800/30 transition border-b border-neutral-800/80"
+      {/* CHART 3: LABEL EFFICIENCY */}
+      <section className="space-y-4">
+        <SectionHeader
+          eyebrow="DATA SCARCITY"
+          title="Fairness-fixed label efficiency (10% to 100% training labels)"
+          subtitle={`Identical ${fairness.recipe.max_epochs}-epoch recipe (lr=${fairness.recipe.lr}, batch=${fairness.recipe.batch_size}, loss=${fairness.recipe.loss}) across all models and 3 random seeds.`}
+        />
+
+        <FigureCard
+          figureLabel="Figure 3 · Test ROC-AUC vs. Labeled Training Fraction"
+          title="SimCLR self-supervision captures most low-label value while ImageNet lags"
+          caption={`Mean test ROC-AUC across 3 random seeds evaluated at 10% (${fairness.summary[0].n_samples} patches), 25%, 50%, and 100% of training labels.`}
+          whatAmILookingAt="Each polyline shows one architecture trained from scratch, pretrained on unlabeled lunar SAR (SimCLR SSL), or initialized from ImageNet. Notice CustomCNN leads across fractions under balanced weighted BCE."
+          provenance="reports/real/label_efficiency_fairness.json"
         >
-          <div className="flex items-center space-x-2">
-            {showPretrainedStudy ? (
-              <ChevronDown className="w-4 h-4 text-cyan-400" />
-            ) : (
-              <ChevronRight className="w-4 h-4 text-neutral-500" />
-            )}
-            <span className="font-mono text-xs font-semibold uppercase tracking-wider text-neutral-200">
-              Pretrained Transfer Experiments (Original vs v2a vs v2b)
-            </span>
-          </div>
-          <span className="text-[11px] font-mono text-neutral-500">
-            {showPretrainedStudy ? 'Click to hide breakdown' : 'Click to inspect ImageNet bug fix impact'}
-          </span>
-        </button>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div className="lg:col-span-8">
+              <svg
+                viewBox="0 0 600 260"
+                role="img"
+                aria-label="Label efficiency ROC-AUC curves from 10% to 100%"
+                className="w-full h-auto"
+              >
+                {[0.70, 0.75, 0.80, 0.85].map((tick) => {
+                  const y = 210 - ((tick - 0.68) / 0.19) * 180;
+                  return (
+                    <g key={tick}>
+                      <line x1="65" y1={y} x2="565" y2={y} stroke="var(--border)" strokeDasharray="2 3" />
+                      <text x="58" y={y + 4} textAnchor="end" fontSize="10" fill="var(--text-muted)" className="font-mono">
+                        {tick.toFixed(2)}
+                      </text>
+                    </g>
+                  );
+                })}
+                {[10, 25, 50, 100].map((pct) => {
+                  const x = 90 + ((pct - 10) / 90) * 450;
+                  return (
+                    <g key={pct}>
+                      <line x1={x} y1="25" x2={x} y2="210" stroke="var(--border)" strokeDasharray="2 3" />
+                      <text x={x} y="228" textAnchor="middle" fontSize="10" fill="var(--text-muted)" className="font-mono">
+                        {pct}%
+                      </text>
+                    </g>
+                  );
+                })}
 
-        {showPretrainedStudy && (
-          <div className="p-4 space-y-4 font-sans text-xs text-neutral-300 leading-relaxed">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 font-mono">
-              <div className="p-3 rounded border border-neutral-800 bg-neutral-950/60 space-y-2">
-                <span className="text-xs font-bold text-neutral-400 block">Original Pretrained</span>
-                <p className="text-[11px] text-neutral-400 font-sans">
-                  Had two implementation bugs: substring freezing accidentally froze internal conv1/bn1 inside layer3/layer4,
-                  and 1st-layer weights were collapsed to grayscale averages before freeze.
-                </p>
-                <div className="text-[11px] text-neutral-400 pt-2 border-t border-neutral-800">
-                  Val AUC: 0.567 · Test AUC: 0.666 ± 0.013 · F1: 0.497
-                </div>
-              </div>
+                <text x="320" y="248" textAnchor="middle" fontSize="10" fill="var(--text-muted)" className="font-mono">
+                  Fraction of training labels (%)
+                </text>
+                <text
+                  x="16"
+                  y="120"
+                  transform="rotate(-90 16 120)"
+                  textAnchor="middle"
+                  fontSize="10"
+                  fill="var(--text-muted)"
+                  className="font-mono"
+                >
+                  Held-out Test ROC-AUC
+                </text>
 
-              <div className="p-3 rounded border border-cyan-900/50 bg-cyan-950/10 space-y-2">
-                <span className="text-xs font-bold text-cyan-400 block">v2a (Bug Fix, Selected)</span>
-                <p className="text-[11px] text-neutral-300 font-sans">
-                  Exact freeze of bn1/layer1/layer2 with native 3-channel conv1 (10.5M trainable). Restored validation AUC by +0.10,
-                  but test ROC-AUC improved by only +0.02 (within 3-seed noise).
-                </p>
-                <div className="text-[11px] text-neutral-300 pt-2 border-t border-neutral-800">
-                  Val AUC: 0.666 · Test AUC: 0.688 ± 0.021 · F1: 0.487
-                </div>
-              </div>
-
-              <div className="p-3 rounded border border-neutral-800 bg-neutral-950/60 space-y-2">
-                <span className="text-xs font-bold text-neutral-400 block">v2b (Differential LR)</span>
-                <p className="text-[11px] text-neutral-400 font-sans">
-                  v2a architecture with lower backbone learning rate (1e-4) and higher head learning rate (1e-3).
-                  Showed no statistical advantage over v2a.
-                </p>
-                <div className="text-[11px] text-neutral-400 pt-2 border-t border-neutral-800">
-                  Val AUC: 0.622 · Test AUC: 0.668 ± 0.020 · F1: 0.466
-                </div>
-              </div>
+                {labelEffSeries.map((series) => {
+                  const coords = series.pts.map((pt) => {
+                    const x = 90 + ((pt.percent - 10) / 90) * 450;
+                    const y = 210 - ((pt.roc_auc_mean - 0.68) / 0.19) * 180;
+                    return { x, y, pt };
+                  });
+                  const pathD = coords
+                    .map((c, idx) => `${idx === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`)
+                    .join(" ");
+                  return (
+                    <g key={series.id}>
+                      <path
+                        d={pathD}
+                        fill="none"
+                        stroke={series.color}
+                        strokeWidth="2.4"
+                        strokeDasharray={series.id === "LogisticRegression" ? "5 4" : undefined}
+                      />
+                      {coords.map((c) => (
+                        <circle
+                          key={c.pt.percent}
+                          cx={c.x}
+                          cy={c.y}
+                          r="4"
+                          fill={series.color}
+                          stroke="var(--bg)"
+                          strokeWidth="1.5"
+                        />
+                      ))}
+                    </g>
+                  );
+                })}
+              </svg>
             </div>
 
-            <p className="text-neutral-400">
-              <strong>Why did ImageNet pretraining fail?</strong> Untested explanations include: severe domain mismatch between optical natural
-              photographs and multi-polarimetric SAR backscatter; spatial decimation (64 px patches downsampled to 2×2 feature maps at layer4);
-              and per-patch z-score normalization removing absolute backscatter intensity levels.
-            </p>
+            <div className="lg:col-span-4 space-y-2.5 text-xs">
+              {labelEffSeries.map((s) => {
+                const p10 = s.pts.find((x) => x.percent === 10);
+                const p100 = s.pts.find((x) => x.percent === 100);
+                return (
+                  <div
+                    key={s.id}
+                    className="flex items-center justify-between gap-2 rounded border border-line bg-surface/60 px-3 py-2"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: s.color }}
+                      />
+                      <span className="font-medium text-ink">{s.label}</span>
+                    </div>
+                    <span className="font-mono text-muted numeral">
+                      {p10 ? fmt(p10.roc_auc_mean, 3) : "—"} &rarr;{" "}
+                      <strong className="text-ink">
+                        {p100 ? fmt(p100.roc_auc_mean, 3) : "—"}
+                      </strong>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        )}
+        </FigureCard>
       </section>
 
-      {/* Collapsible Section 4: Per-Strip Results (closed by default) */}
-      <section className="rounded border border-neutral-800 bg-neutral-900/30 overflow-hidden">
-        <button
-          onClick={() => setShowPerStrip(!showPerStrip)}
-          className="w-full p-4 flex items-center justify-between text-left hover:bg-neutral-800/30 transition border-b border-neutral-800/80"
-        >
-          <div className="flex items-center space-x-2">
-            {showPerStrip ? (
-              <ChevronDown className="w-4 h-4 text-cyan-400" />
-            ) : (
-              <ChevronRight className="w-4 h-4 text-neutral-500" />
-            )}
-            <span className="font-mono text-xs font-semibold uppercase tracking-wider text-neutral-200">
-              Per-Strip Spatial Breakdown (Strips 6, 10, 14)
-            </span>
-          </div>
-          <span className="text-[11px] font-mono text-neutral-500">
-            {showPerStrip ? 'Click to hide strip metrics' : 'Click to inspect spatial heterogeneity across strips'}
-          </span>
-        </button>
+      {/* SORTABLE TABLES */}
+      <section className="space-y-4">
+        <SectionHeader
+          eyebrow="ALL FROZEN RUNS"
+          title="Per-seed test metrics on N=2,018 held-out patches"
+          subtitle="Click any column header to sort; highest values per metric column are highlighted automatically."
+        />
+        <DataTable
+          rows={seedAndBaselineRows}
+          columns={seedColumns}
+          rowKey={(r) => `${r.model}_${r.seed}`}
+          initialSortKey="roc_auc"
+          caption={`Primary test benchmark on held-out strips ${dataset.config.test_strips.join(", ")} (prevalence ${fmtPct(
+            dataset.counts.test.prevalence,
+            1
+          )}).`}
+        />
+      </section>
 
-        {showPerStrip && (
-          <div className="p-4 space-y-3">
-            <p className="text-xs text-neutral-400 leading-relaxed font-sans">
-              Pooled ROC-AUC overstates within-strip discriminative skill. Strip 14 contains only 5 positives; 11 of 17 runs
-              produced TP = 0 on Strip 14, driving the spatial bootstrap CI lower tail to 0.000.
-            </p>
+      <section className="space-y-4">
+        <SectionHeader
+          eyebrow="DOMAIN HETEROGENEITY"
+          title="Held-out per-strip generalization breakdown"
+          subtitle={`Test Strips ${dataset.config.test_strips.join(", ")} vary substantially in backscatter morphology and target prevalence.`}
+        />
+        <DataTable
+          rows={stripRows}
+          columns={stripColumns}
+          rowKey={(r) => r.model}
+          initialSortKey="pooled"
+          caption="Evaluation at validation-selected probability thresholds (zero test threshold peeking)."
+        />
+      </section>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left font-mono text-xs">
-                <thead className="bg-neutral-950 text-neutral-400 uppercase border-b border-neutral-800 text-[11px]">
-                  <tr>
-                    <th className="py-2.5 px-3">Model</th>
-                    <th className="py-2.5 px-2">Seed</th>
-                    <th className="py-2.5 px-2">Strip</th>
-                    <th className="py-2.5 px-3">Pos / Neg</th>
-                    <th className="py-2.5 px-2">TP</th>
-                    <th className="py-2.5 px-2">FP</th>
-                    <th className="py-2.5 px-2">FN</th>
-                    <th className="py-2.5 px-2">TN</th>
-                    <th className="py-2.5 px-3">Recall</th>
-                    <th className="py-2.5 px-3">Precision</th>
-                    <th className="py-2.5 px-3">F1</th>
-                    <th className="py-2.5 px-3">ROC-AUC</th>
+      {/* COLLAPSIBLE ARCHIVED MID-SEM LINK */}
+      <footer className="border-t border-line pt-6">
+        <details className="rounded-md border border-line bg-surface/50 px-4 py-3 text-xs text-muted">
+          <summary className="cursor-pointer font-medium text-ink hover:text-accent">
+            Archived mid-sem run ({archived.runs.length} legacy ResNet transfer variants on deprecated 3-strip split) &rarr;
+          </summary>
+          <p className="mt-2 leading-relaxed">
+            {archived.note} Excluded from all active rankings and headline charts above.
+          </p>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left font-mono text-[11px]">
+              <thead>
+                <tr className="border-b border-line text-muted">
+                  <th className="py-1 pr-3">Variant</th>
+                  <th className="py-1 pr-3">Seed</th>
+                  <th className="py-1 pr-3 text-right">Legacy ROC-AUC</th>
+                  <th className="py-1 pr-3 text-right">Legacy F1</th>
+                  <th className="py-1 text-left">Legacy Support</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {archived.runs.map((ar) => (
+                  <tr key={`${ar.model}_${ar.seed}`}>
+                    <td className="py-1 pr-3">{ar.model}</td>
+                    <td className="py-1 pr-3">{ar.seed}</td>
+                    <td className="py-1 pr-3 text-right numeral">{fmt(ar.roc_auc, 4)}</td>
+                    <td className="py-1 pr-3 text-right numeral">{fmt(ar.f1, 4)}</td>
+                    <td className="py-1 text-left">{ar.support}</td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-800/60">
-                  {perStripTable.map((row: any, i: number) => (
-                    <tr key={i} className="hover:bg-neutral-800/20 transition">
-                      <td className="py-2 px-3 text-neutral-200">{row.model}</td>
-                      <td className="py-2 px-2 text-neutral-500">{row.seed ?? '—'}</td>
-                      <td className="py-2 px-2 font-semibold text-neutral-300">Strip {row.strip_id}</td>
-                      <td className="py-2 px-3 text-neutral-400">{row.n_pos}/{row.n_neg}</td>
-                      <td className="py-2 px-2 text-neutral-300">{row.tp}</td>
-                      <td className="py-2 px-2 text-neutral-300">{row.fp}</td>
-                      <td className="py-2 px-2 text-neutral-300">{row.fn}</td>
-                      <td className="py-2 px-2 text-neutral-300">{row.tn}</td>
-                      <td className="py-2 px-3 text-neutral-300">{row.recall.toFixed(3)}</td>
-                      <td className="py-2 px-3 text-neutral-300">{row.precision.toFixed(3)}</td>
-                      <td className="py-2 px-3 font-semibold text-neutral-100">{row.f1.toFixed(3)}</td>
-                      <td className="py-2 px-3 text-neutral-300">{row.roc_auc !== null ? row.roc_auc.toFixed(3) : 'N/A'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </div>
-        )}
-      </section>
-    </div>
-  );
-}
-
-function formatCI(val: number, ciStr: string) {
-  if (!ciStr) return val.toFixed(3);
-  const clean = ciStr.replace(/[`\[\]]/g, '').trim();
-  const parts = clean.split(',').map((s) => s.trim());
-  if (parts.length === 2) {
-    const lo = parseFloat(parts[0]);
-    const hi = parseFloat(parts[1]);
-    if (!isNaN(lo) && !isNaN(hi)) {
-      return `${val.toFixed(3)} [${lo.toFixed(2)}–${hi.toFixed(2)}]`;
-    }
-  }
-  return `${val.toFixed(3)} ${ciStr}`;
-}
-
-function MinimalBarChart({
-  configs,
-  lrBaseline,
-  yDomain = [0.45, 0.85],
-}: {
-  configs: { name: string; auc: number; std: number; f1: number; desc: string }[];
-  lrBaseline: number;
-  yDomain?: [number, number];
-}) {
-  const [minY, maxY] = yDomain;
-  const width = 640;
-  const height = 230;
-  const padding = { top: 25, right: 35, bottom: 45, left: 45 };
-
-  const innerW = width - padding.left - padding.right;
-  const innerH = height - padding.top - padding.bottom;
-
-  const barWidth = 46;
-  const gap = (innerW - configs.length * barWidth) / (configs.length + 1);
-
-  const getY = (val: number) => padding.top + innerH - ((val - minY) / (maxY - minY)) * innerH;
-  const lrY = getY(lrBaseline);
-  const coinY = getY(0.5);
-
-  return (
-    <div className="w-full overflow-x-auto">
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full max-w-2xl mx-auto h-56 font-mono">
-        {/* Y-axis grid */}
-        {[0.5, 0.6, 0.7, 0.8].map((v) => {
-          const y = getY(v);
-          return (
-            <g key={v}>
-              <line x1={padding.left} y1={y} x2={width - padding.right} y2={y} stroke="#27272a" strokeDasharray="3 3" />
-              <text x={padding.left - 8} y={y + 3} fill="#71717a" fontSize="9" textAnchor="end">
-                {v.toFixed(2)}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* Coin-flip 0.5 Line */}
-        <line
-          x1={padding.left}
-          y1={coinY}
-          x2={width - padding.right}
-          y2={coinY}
-          stroke="#52525b"
-          strokeWidth="1"
-          strokeDasharray="2 3"
-        />
-        <text
-          x={width - padding.right + 4}
-          y={coinY + 3}
-          fill="#71717a"
-          fontSize="8"
-          textAnchor="start"
-        >
-          0.50 (flip)
-        </text>
-
-        {/* Logistic Regression Baseline Line */}
-        <line
-          x1={padding.left}
-          y1={lrY}
-          x2={width - padding.right}
-          y2={lrY}
-          stroke="#a1a1aa"
-          strokeWidth="1.5"
-          strokeDasharray="4 2"
-        />
-        <text
-          x={width - padding.right + 4}
-          y={lrY + 3}
-          fill="#a1a1aa"
-          fontSize="8"
-          textAnchor="start"
-        >
-          LR: {lrBaseline.toFixed(3)}
-        </text>
-
-        {/* Bars */}
-        {configs.map((c, i) => {
-          const x = padding.left + gap + i * (barWidth + gap);
-          const y = getY(c.auc);
-          const h = getY(minY) - y;
-          const yErrTop = getY(c.auc + c.std);
-          const yErrBottom = getY(c.auc - c.std);
-
-          const isCustomCNN = c.name === 'CustomCNN';
-
-          return (
-            <g key={c.name}>
-              {/* Bar */}
-              <rect
-                x={x}
-                y={y}
-                width={barWidth}
-                height={Math.max(0, h)}
-                fill={isCustomCNN ? '#083344' : '#18181b'}
-                stroke={isCustomCNN ? '#22d3ee' : '#52525b'}
-                strokeWidth={isCustomCNN ? 1.5 : 1}
-                rx="2"
-              />
-
-              {/* Error Bar */}
-              <line x1={x + barWidth / 2} y1={yErrTop} x2={x + barWidth / 2} y2={yErrBottom} stroke="#a1a1aa" strokeWidth="1.2" />
-              <line x1={x + barWidth / 2 - 4} y1={yErrTop} x2={x + barWidth / 2 + 4} y2={yErrTop} stroke="#a1a1aa" strokeWidth="1.2" />
-              <line x1={x + barWidth / 2 - 4} y1={yErrBottom} x2={x + barWidth / 2 + 4} y2={yErrBottom} stroke="#a1a1aa" strokeWidth="1.2" />
-
-              {/* Value Label */}
-              <text x={x + barWidth / 2} y={y - 8} fill="#fafafa" fontSize="9" textAnchor="middle" fontWeight="bold">
-                {c.auc.toFixed(3)}
-              </text>
-
-              {/* X label */}
-              <text
-                x={x + barWidth / 2}
-                y={height - padding.bottom + 14}
-                fill={isCustomCNN ? '#22d3ee' : '#a1a1aa'}
-                fontSize="8"
-                textAnchor="middle"
-              >
-                {c.name.split(' ')[0]}
-              </text>
-              <text
-                x={x + barWidth / 2}
-                y={height - padding.bottom + 24}
-                fill="#71717a"
-                fontSize="7"
-                textAnchor="middle"
-              >
-                {c.desc}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
+        </details>
+      </footer>
     </div>
   );
 }

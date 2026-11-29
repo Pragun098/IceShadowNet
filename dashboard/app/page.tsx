@@ -64,6 +64,7 @@ export default function LandingPage() {
   const selRows = seg.selective_redone.results;
   const aurcRand = selRows["Random"].aurc;
   const aurcConf = selRows["|p - 0.5|"].aurc;
+  const aurcMcEnt = selRows["MC Entropy"].aurc;
   const aurcEns = selRows["Ensemble Variance"].aurc;
 
   const ora = seg.phase_oracle;
@@ -84,7 +85,7 @@ export default function LandingPage() {
 
   const pipelineStepData: PipelineStepData = {
     datasetLabel: results.metadata.dataset,
-    nActiveRows: `${dataset.config.active_rows[0].toLocaleString()}–${dataset.config.active_rows[1].toLocaleString()}`,
+    nActiveRows: `${dataset.config.active_rows[0].toLocaleString("en-US")}–${dataset.config.active_rows[1].toLocaleString("en-US")}`,
     nStrips: dataset.config.n_strips,
     bufferPx: dataset.config.buffer_pixels,
     multilookWindow: dataset.config.multilook_window,
@@ -106,7 +107,7 @@ export default function LandingPage() {
       },
       {
         name: "CustomCNN (3-conv)",
-        paramsLabel: `${dataset.model_params.CustomCNN.toLocaleString()} params`,
+        paramsLabel: `${dataset.model_params.CustomCNN.toLocaleString("en-US")} params`,
         role: "Compact 3-block spatial CNN with adaptive pooling & dropout.",
         primaryMetric: `5-fold CV ROC-AUC ${fmt(cnnCv.mean, 4)} ± ${fmt(
           cnnCv.std,
@@ -115,7 +116,7 @@ export default function LandingPage() {
       },
       {
         name: "IceUNet (3-seed)",
-        paramsLabel: `${dataset.model_params.IceUNet.toLocaleString()} params`,
+        paramsLabel: `${dataset.model_params.IceUNet.toLocaleString("en-US")} params`,
         role: "Pixel-level segmentation U-Net with MC Dropout (ensemble mean prob).",
         primaryMetric: `Deduped Pixel PR-AUC ${fmt(ensPix.pr_auc, 4)} (${fmt(
           ensPix.lift,
@@ -124,7 +125,7 @@ export default function LandingPage() {
       },
       {
         name: "ResNet-18 (scratch)",
-        paramsLabel: `${dataset.model_params.ResNet_scratch.toLocaleString()} params`,
+        paramsLabel: `${dataset.model_params.ResNet_scratch.toLocaleString("en-US")} params`,
         role: "Full-capacity ResNet-18 trained from scratch on SAR inputs.",
         primaryMetric: `Held-out ROC-AUC ${fmt(
           resSummary.primary.roc_auc.mean,
@@ -182,7 +183,7 @@ export default function LandingPage() {
       title: "Test Patch Atlas",
       summary:
         "Search, sort, and inspect all held-out test patches across HH, HV, VV channels via compressed native sprites.",
-      stat: `${testCounts.patches.toLocaleString()} test patches`,
+      stat: `${testCounts.patches.toLocaleString("en-US")} test patches`,
     },
     {
       href: "/failure-cases/",
@@ -204,7 +205,7 @@ export default function LandingPage() {
     <div>
       {/* HERO */}
       <section className="pb-8 border-b border-line">
-        <div className="inline-flex items-center gap-2 rounded-full border border-ice-500/30 bg-ice-soft px-3 py-1 font-mono text-[11px] font-medium text-ice-500">
+        <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 font-mono text-[11px] font-medium text-ink">
           Chandrayaan-2 DFSAR L-band · Empirical Benchmark
         </div>
 
@@ -227,7 +228,7 @@ export default function LandingPage() {
           <span aria-hidden="true" className="text-muted">
             &middot;
           </span>
-          <span>1 radar strip ({dataset.total.patches.toLocaleString()} patches)</span>
+          <span>1 radar strip ({dataset.total.patches.toLocaleString("en-US")} patches)</span>
           <span aria-hidden="true" className="text-muted">
             &middot;
           </span>
@@ -282,7 +283,7 @@ export default function LandingPage() {
               cnnSummary.clean.roc_auc.mean,
               4
             )}`}
-            unitOrNote={`Removing ${testCounts.ambig_1_4.toLocaleString()} ambiguous test patches (1–4 candidate-ice px, ${fmtPct(
+            unitOrNote={`Removing ${testCounts.ambig_1_4.toLocaleString("en-US")} ambiguous test patches (1–4 candidate-ice px, ${fmtPct(
               agr.fp_transition_fraction,
               1
             )} of FPs) lifts CustomCNN.`}
@@ -300,7 +301,7 @@ export default function LandingPage() {
         <SectionHeader
           eyebrow="01 · PROBLEM"
           title="Separating circular polarimetric proxies from genuine radar texture"
-          subtitle={`Across ${dataset.total.patches.toLocaleString()} overlapping 64×64 patches along ${dataset.config.n_strips} spatial strips separated by ${dataset.config.buffer_pixels} px buffers, models must infer candidate ice proxy labels using raw [HH, HV, VV] intensity while never touching CPR or DOP.`}
+          subtitle={`Across ${dataset.total.patches.toLocaleString("en-US")} overlapping 64×64 patches along ${dataset.config.n_strips} spatial strips separated by ${dataset.config.buffer_pixels} px buffers, models must infer candidate ice proxy labels using raw [HH, HV, VV] intensity while never touching CPR or DOP.`}
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -351,7 +352,7 @@ export default function LandingPage() {
                   <span className="inline-block h-2.5 w-2.5 rounded-sm bg-surface border border-line mr-1.5 align-middle" />
                   Train ({dataset.config.train_strips.length} strips,{" "}
                   <span className="font-mono numeral">
-                    {dataset.counts.train.patches.toLocaleString()}
+                    {dataset.counts.train.patches.toLocaleString("en-US")}
                   </span>{" "}
                   patches)
                 </span>
@@ -359,7 +360,7 @@ export default function LandingPage() {
                   <span className="inline-block h-2.5 w-2.5 rounded-sm bg-warning-soft border border-warning/40 mr-1.5 align-middle" />
                   Val ({dataset.config.val_strips.join(", ")},{" "}
                   <span className="font-mono numeral">
-                    {dataset.counts.val.patches.toLocaleString()}
+                    {dataset.counts.val.patches.toLocaleString("en-US")}
                   </span>
                   )
                 </span>
@@ -367,7 +368,7 @@ export default function LandingPage() {
                   <span className="inline-block h-2.5 w-2.5 rounded-sm bg-accent mr-1.5 align-middle" />
                   Held-out Test ({dataset.config.test_strips.join(", ")},{" "}
                   <span className="font-mono numeral">
-                    {dataset.counts.test.patches.toLocaleString()}
+                    {dataset.counts.test.patches.toLocaleString("en-US")}
                   </span>
                   )
                 </span>
@@ -377,7 +378,7 @@ export default function LandingPage() {
 
           <div className="lg:col-span-5 rounded-md border border-line bg-surface-elevated p-4 sm:p-5 space-y-3 text-sm">
             <h3 className="font-display text-lg font-semibold text-ink">
-              Test Set Composition (N = {testCounts.patches.toLocaleString()})
+              Test Set Composition (N = {testCounts.patches.toLocaleString("en-US")})
             </h3>
             <p className="text-xs leading-relaxed text-muted">
               Only{" "}
@@ -507,14 +508,19 @@ export default function LandingPage() {
 
           <Callout
             variant="negative-result"
-            title="Selective rejection & phase oracle fail to separate"
+            title="Uncertainty abstention & phase oracle fail to separate"
             provenance="reports/real/selective_redone.json & phase_oracle_diagnostic.json"
           >
-            Abstaining by ensemble variance worsens AURC (
-            <span className="font-mono numeral">{fmt(aurcEns, 4)}</span> vs.
-            Random <span className="font-mono numeral">{fmt(aurcRand, 4)}</span>{" "}
-            and confidence{" "}
-            <span className="font-mono numeral">{fmt(aurcConf, 4)}</span>).
+            Abstaining by Ensemble Variance yields worse AURC (
+            <span className="font-mono numeral">{fmt(aurcEns, 4)}</span>) than
+            simple confidence{" "}
+            <span className="font-mono numeral">
+              |p &minus; 0.5| ({fmt(aurcConf, 4)})
+            </span>{" "}
+            or MC Entropy (
+            <span className="font-mono numeral">{fmt(aurcMcEnt, 4)}</span>;
+            Random ={" "}
+            <span className="font-mono numeral">{fmt(aurcRand, 4)}</span>).
             Giving IceUNet a circular 4th CPR channel yields{" "}
             <span className="font-mono numeral">
               &Delta;PR-AUC {fmtSigned(poDelta, 4)}
