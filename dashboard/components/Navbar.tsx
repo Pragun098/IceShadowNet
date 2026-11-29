@@ -95,14 +95,8 @@ export function Navbar() {
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
         <a
           href={withBasePath("/")}
-          className="flex shrink-0 items-center gap-2.5 text-ink hover:text-accent transition-colors"
+          className="flex shrink-0 items-center text-ink hover:text-accent transition-colors"
         >
-          <span
-            aria-hidden="true"
-            className="inline-flex h-7 w-7 items-center justify-center rounded border border-line bg-surface font-mono text-xs font-bold text-ink"
-          >
-            IS
-          </span>
           <span className="font-display text-lg font-semibold tracking-tight">
             IceShadowNet
           </span>
