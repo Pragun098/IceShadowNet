@@ -1374,6 +1374,7 @@ def export_segmentation_uncertainty():
         "pixel_metrics_hardened": load_j("pixel_metrics_hardened.json"),
         "pruning_repeat_summary": load_j("pruning_repeat_summary.json"),
         "uncertainty_hardened": load_j("uncertainty_hardened.json"),
+        "customcnn_tuned": load_j("customcnn_tuned.json"),
     }
     out_file = os.path.join(OUTPUT_BASE, "segmentation_uncertainty.json")
     with open(out_file, "w", encoding="utf-8") as f:

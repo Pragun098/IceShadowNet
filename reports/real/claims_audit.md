@@ -6,14 +6,14 @@ Every numeric token across `README.md`, `reports/real/research_report.md`, `repo
 
 | Audited Artifact | Extracted Numbers | Matched to JSON/Config | Unmapped | Forbidden Overstatements | Status |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| `README.md` | `444` | `444` | `0` | `0` | **PASS** |
-| `reports/real/research_report.md` | `136` | `136` | `0` | `0` | **PASS** |
+| `README.md` | `454` | `454` | `0` | `0` | **PASS** |
+| `reports/real/research_report.md` | `155` | `155` | `0` | `0` | **PASS** |
 | `reports/real/viva_qa.md` | `111` | `111` | `0` | `0` | **PASS** |
-| `docs/index.html` | `1429` | `1429` | `0` | `0` | **PASS** |
+| `docs/index.html` | `1455` | `1455` | `0` | `0` | **PASS** |
 | `dashboard/public/data/segmentation_uncertainty.json` | recursive leaves | exact match | `0` | `0` | **PASS** |
 | `docs/index.html` Abstract Gate | `5` nums / `151` words | limit `<=5` / `<=200` | `0` | `0` | **PASS** |
 
-**Overall Number-Trace Audit:** `PASSED` (`2120/2120` doc numbers traced; `0` dashboard JSON leaf mismatches; `0` forbidden phrases; words=151/200, nums=5/5 (['0.8124', '0.8118', '0.0110', '0.0077', '993.8'])).
+**Overall Number-Trace Audit:** `PASSED` (`2175/2175` doc numbers traced; `0` dashboard JSON leaf mismatches; `0` forbidden phrases; words=151/200, nums=5/5 (['0.8124', '0.8118', '0.0110', '0.0077', '993.8'])).
 
 ## Representative Source-Key Traces
 

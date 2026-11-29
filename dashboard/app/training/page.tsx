@@ -159,6 +159,80 @@ export default function TrainingPage() {
           </svg>
         </FigureCard>
       </section>
+
+      {/* SECTION 3: CUSTOMCNN OPTUNA 20-TRIAL TRAJECTORY */}
+      {(() => {
+        const ct = seg.customcnn_tuned;
+        const trials = ct.trials || [];
+        return (
+          <section className="space-y-4">
+            <SectionHeader
+              eyebrow="03 · CUSTOMCNN OPTUNA SEARCH (VALIDATION-ONLY)"
+              title={`20-trial hyperparameter trajectory (Best Val ROC-AUC = ${fmt(ct.best_params.best_val_roc_auc, 4)})`}
+              subtitle={`TPE search over lr, dropout, base_width, weight_decay, batch_size, and loss strictly without test access (${ct.summary.primary.roc_auc.mean.toFixed(4)} ± ${ct.summary.primary.roc_auc.std.toFixed(4)} 3-seed test mean vs ${ct.comparison_vs_baseline.baseline_roc_auc_mean.toFixed(4)} default).`}
+            />
+
+            <FigureCard
+              figureLabel={`Optuna CustomCNN Study (${trials.length} Trials)`}
+              title={`Trial #${ct.best_params.best_trial_number} (base_width=${ct.best_params.base_width}, ${ct.best_params.loss}) peaks on Val ROC-AUC`}
+              caption="Terracotta circles indicate Focal loss trials; cyan squares indicate class-weighted BCE trials. Vertical axis scales tightly across [0.74, 0.80] Val ROC-AUC."
+              provenance="reports/real/customcnn_tuned.json"
+            >
+              <svg viewBox="0 0 600 220" role="img" aria-label="CustomCNN 20-trial Optuna Validation ROC-AUC trajectory" className="w-full h-auto">
+                {[0.75, 0.76, 0.77, 0.78, 0.79, 0.80].map((tick) => {
+                  const y = 180 - ((tick - 0.74) / 0.06) * 150;
+                  return (
+                    <g key={tick}>
+                      <line x1="65" y1={y} x2="575" y2={y} stroke="var(--border)" strokeDasharray="2 3" />
+                      <text x="58" y={y + 4} textAnchor="end" fontSize="10" fill="var(--text-muted)" className="font-mono">
+                        {tick.toFixed(2)}
+                      </text>
+                    </g>
+                  );
+                })}
+                {[0, 4, 8, 12, 16, 19].map((tr) => {
+                  const x = 75 + (tr / Math.max(1, trials.length - 1)) * 490;
+                  return (
+                    <text key={tr} x={x} y="198" textAnchor="middle" fontSize="10" fill="var(--text-muted)" className="font-mono">
+                      T{tr}
+                    </text>
+                  );
+                })}
+                <text x="320" y="214" textAnchor="middle" fontSize="10" fill="var(--text-muted)" className="font-mono">
+                  Optuna Trial Index (0–{trials.length - 1})
+                </text>
+                <text x="16" y="105" transform="rotate(-90 16 105)" textAnchor="middle" fontSize="10" fill="var(--text-muted)" className="font-mono">
+                  Validation ROC-AUC (seed 42)
+                </text>
+
+                {trials.map((tr) => {
+                  const x = 75 + (tr.trial / Math.max(1, trials.length - 1)) * 490;
+                  const y = 180 - ((Math.min(0.80, Math.max(0.74, tr.val_roc_auc)) - 0.74) / 0.06) * 150;
+                  const isBest = tr.trial === ct.best_params.best_trial_number;
+                  const isFocal = tr.params.loss === "focal";
+                  return (
+                    <g key={tr.trial}>
+                      <circle
+                        cx={x}
+                        cy={y}
+                        r={isBest ? "6" : "4.2"}
+                        fill={isFocal ? "var(--accent)" : "var(--ice)"}
+                        stroke={isBest ? "var(--text)" : "var(--bg)"}
+                        strokeWidth={isBest ? "2" : "1.2"}
+                      />
+                      {isBest && (
+                        <text x={x} y={y - 10} textAnchor="middle" fontSize="10" fontWeight="600" fill="var(--accent)" className="font-mono">
+                          T{tr.trial} ({tr.val_roc_auc.toFixed(4)})
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+              </svg>
+            </FigureCard>
+          </section>
+        );
+      })()}
     </div>
   );
 }

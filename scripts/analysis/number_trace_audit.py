@@ -56,6 +56,7 @@ DASHBOARD_SOURCE_MAP = {
     "pixel_metrics_hardened": "pixel_metrics_hardened.json",
     "pruning_repeat_summary": "pruning_repeat_summary.json",
     "uncertainty_hardened": "uncertainty_hardened.json",
+    "customcnn_tuned": "customcnn_tuned.json",
 }
 
 FORBIDDEN_PHRASES = [

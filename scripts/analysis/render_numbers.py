@@ -88,6 +88,7 @@ def compute_context():
     ts = load_json("reports/real/training_summary.json")
     ca = load_json("reports/real/circularity_ablation.json")
     bas = load_json("reports/real/baseline_results.json")
+    ct = load_json("reports/real/customcnn_tuned.json")
 
     rc = cfg["real_dfsar"]
     active_start, active_end = manifest["active_rows"]
@@ -333,6 +334,7 @@ def compute_context():
         "ablation": ca["ablation_summary"],
         "bas": bas,
         "ts": ts,
+        "ct": ct,
     }
 
 
@@ -418,6 +420,7 @@ def build_readme(d):
         f"| **ResNet_pretrained** | `{pooled_triple(psf['ResNet_pretrained'])}` | `{strip_triple(psf['ResNet_pretrained']['strips']['0'])}` | `{strip_triple(psf['ResNet_pretrained']['strips']['8'])}` | `{strip_triple(psf['ResNet_pretrained']['strips']['15'])}` | — |",
         f"| **DecisionTree** | `{pooled_triple(psf['DecisionTree'])}` | `{strip_triple(psf['DecisionTree']['strips']['0'])}` | `{strip_triple(psf['DecisionTree']['strips']['8'])}` | `{strip_triple(psf['DecisionTree']['strips']['15'])}` | — |",
         f"| *IceUNet (Optuna, single run, excluded from ranking)* | *`{d['opt']['test_patch_mean_roc_auc']:.4f}` ROC (single run)* | — | — | — | — |",
+        f"| *CustomCNN (Optuna, {d['ct']['search_protocol']['n_trials']} val trials, 3-seed, excluded)* | *`{d['ct']['summary']['primary']['roc_auc']['mean']:.4f} ± {d['ct']['summary']['primary']['roc_auc']['std']:.4f}` ROC / `{d['ct']['summary']['primary']['pr_auc']['mean']:.4f}` PR / `{d['ct']['summary']['primary']['f1']['mean']:.4f}` F1* | *`{d['ct']['ensemble_per_strip']['strips']['0']['roc_auc']:.3f}`* | *`{d['ct']['ensemble_per_strip']['strips']['8']['roc_auc']:.3f}`* | *`{d['ct']['ensemble_per_strip']['strips']['15']['roc_auc']:.3f}`* | — (Val `{d['ct']['best_params']['best_val_roc_auc']:.4f}`) |",
         "",
         f"### Pixel-Level Localization (`{d['total_test_px']:,}` Patch Pixels vs. `{d['pm_ded']['unique_test_pixels']:,}` De-Duplicated Strip Pixels)",
         "",
@@ -515,6 +518,7 @@ def build_research_report(d):
         f"- **Ambiguity Band (`1–4 px`):** Comprises `{d['split_ambig']['test']['pct_total']:.2f}%` of test patches (`{d['split_ambig']['test']['ambig']}/{d['split_ambig']['test']['n']}`) and `{d['agree']['fp_transition_fraction']*100:.2f}%` (`{d['agree']['fp_transition_count']}/{d['agree']['fp_count']}`) of `CustomCNN` (seed 42) test false positives; excluding ambiguity patches lifts 3-seed `CustomCNN` ROC-AUC from `{d['clean_stats']['CustomCNN']['primary_roc_mean']:.4f}` to `{d['clean_stats']['CustomCNN']['clean_roc_mean']:.4f}`.",
         f"- **Selective Prediction, Brier Inflation, & Pruning:** Negative Brier Skill Scores (`{d['brier']['mc_dropout']['brier_skill_score']:.2f} / {d['brier']['deep_ensemble']['brier_skill_score']:.2f}`) are consistent with negative background probability inflation (`{d['bbound']['Far Background']['mc_mean_p']:.4f}` mean `p` vs `{d['px_prev']:.4f}` prevalence, `~{d['bg_inflation_x']:.1f}×`). Error-detection AUROC exceeds `Random` (`{sel['Random']['error_detection_auroc']:.4f}`) for `|p - 0.5|` (`{sel['|p - 0.5|']['error_detection_auroc']:.4f}`), `MC Entropy` (`{sel['MC Entropy']['error_detection_auroc']:.4f}`), and `Ensemble Variance` (`{sel['Ensemble Variance']['error_detection_auroc']:.4f}`), yet `50%` retained Patch ROC-AUC falls below full coverage (`{d['sel_cov1']:.4f}` → `{s50['Ensemble Variance']['patch_roc_auc']:.4f}` / `{s50['MC Entropy']['patch_roc_auc']:.4f}` / `{s50['|p - 0.5|']['patch_roc_auc']:.4f}` vs `{s50['Random']['patch_roc_auc']:.4f}` Random). Structured `50%` pruning (`{d['pru_s50']['nonzero_params']:,}` params) gives a `{d['pru_rep']['speedup_min']:.2f}×–{d['pru_rep']['speedup_max']:.2f}×` speedup range at `B=64` (`{d['speedup_s50_b1']:.2f}×` at `B=1`), while repeated `30%` pruning runs differed by up to `{d['pru_rep']['structured_30_repeat_roc_auc_diff']:.2f}` (`{d['pru_rep']['structured_30_repeat_roc_auc_diff']:.4f}`) Patch ROC-AUC.",
         f"- **Georeferencing & Limitations:** Overlaid on `{gs['sri_resolution_m']:.0f} m/px` ISRO SRI (`{gs['overlap_pct']:.2f}%` test overlap, `{gs['overlap_valid_px']:,}/{gs['overlap_total_px']:,}` px), test-strip centerline offset measures **`{gs['swath_offset_median_m']:.1f} m` median** (`{gs['swath_offset_mean_m']:.1f} m` mean, `{gs['swath_offset_p90_m']:.1f} m` p90), while 2D NCC gives `{gs['sri_ncc']['ncc_global']['offset_m']:.1f} m` global shift (`{gs['sri_ncc']['ncc_thirds'][0]['offset_m']:.1f} m` North third). Separately, `{len(g10['folds'])}`-fold CV across `{g10['n_gcps']}` GCPs yields a `{g10['ten_fold_median_m']:.2f} m` median **GCP interpolation residual only** (`{g10['ten_fold_mean_m']:.2f} m` mean, `{g10['ten_fold_max_m']:,.2f} m` / `~{d['max_georef_km']:.1f} km` boundary tail). See interactive HTML paper at [`docs/index.html`](../../docs/index.html).",
+        f"- **Exploratory Optuna CustomCNN Tuning ({d['ct']['search_protocol']['n_trials']} Val-Only Trials, Excluded From Ranking):** Best validation configuration (`widths={d['ct']['best_params']['base_width']}`, `focal`, `batch_size={d['ct']['best_params']['batch_size']}`, `lr={d['ct']['best_params']['lr']:.4e}`, `dropout={d['ct']['best_params']['dropout']:.2f}`, Val ROC-AUC `{d['ct']['best_params']['best_val_roc_auc']:.4f}`) achieves `{d['ct']['summary']['primary']['roc_auc']['mean']:.4f} ± {d['ct']['summary']['primary']['roc_auc']['std']:.4f}` test ROC-AUC across 3 seeds vs default `CustomCNN` `{d['ct']['comparison_vs_baseline']['baseline_roc_auc_mean']:.4f} ± {d['ct']['comparison_vs_baseline']['baseline_roc_auc_std']:.4f}` (`Δ = {d['ct']['comparison_vs_baseline']['delta_roc_auc']:+.4f}`), confirming the default training recipe is near-optimal. Structured `50%` pruning (`{d['ct']['pruning_50pct']['pruned_params']:,}` params) cuts `B=64` latency `{d['ct']['pruning_50pct']['base_lat_b64_ms']:.2f} ms -> {d['ct']['pruning_50pct']['pruned_lat_b64_ms']:.2f} ms` (`{d['ct']['pruning_50pct']['speedup_b64']:.2f}×`) at `{d['ct']['pruning_50pct']['pruned_test_roc_auc']:.4f}` ROC-AUC.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -630,6 +634,14 @@ def build_docs_html(d):
         )
     t2_rows.append(
         f"          <tr class=\"muted-row\"><td><em>IceUNet (Optuna, single run)</em></td><td><em>{d['opt']['test_patch_mean_roc_auc']:.4f} ROC</em></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>"
+    )
+    t2_rows.append(
+        f"          <tr class=\"muted-row\"><td><em>CustomCNN (Optuna, {d['ct']['search_protocol']['n_trials']} val trials, 3-seed, excluded)</em></td>"
+        f"<td><em>{d['ct']['summary']['primary']['roc_auc']['mean']:.4f} ± {d['ct']['summary']['primary']['roc_auc']['std']:.4f} ROC</em></td>"
+        f"<td><em>{strip_triple(d['ct']['ensemble_per_strip']['strips']['0'])}</em></td>"
+        f"<td><em>{strip_triple(d['ct']['ensemble_per_strip']['strips']['8'])}</em></td>"
+        f"<td><em>{strip_triple(d['ct']['ensemble_per_strip']['strips']['15'])}</em></td>"
+        f"<td>— (Val {d['ct']['best_params']['best_val_roc_auc']:.4f})</td></tr>"
     )
 
     # Table 3: Paired sub-block bootstrap
@@ -1717,6 +1729,7 @@ def build_docs_html(d):
               <tr><td>SimCLR SSL</td><td>Pretrain split / Epochs / Temp / Batch</td><td>{d['train_val_patches']:,} Train+Val patches / 35 / 0.2 / 64</td></tr>
               <tr><td>IceUNet Base</td><td>base_ch / dropout_p / T MC / Loss</td><td>24 (24–48–96–192) / 0.15 / 20 passes / 0.5 BCE(pos_weight≤50) + 0.5 Dice</td></tr>
               <tr><td>Optuna (Val-Only)</td><td>{d['opt']['n_trials']} trials best params / Val PR-AUC</td><td>base_ch={d['opt']['best_params']['base_ch']}, lr={d['opt']['best_params']['lr']:.4e}, p={d['opt']['best_params']['dropout_p']:.3f}, dice_w={d['opt']['best_params']['dice_weight']:.3f} / {d['opt']['best_val_px_pr_auc']:.5f}</td></tr>
+              <tr><td>CustomCNN Optuna (Val-Only)</td><td>{d['ct']['search_protocol']['n_trials']} trials / 3-seed Test ROC / 50% pruned</td><td>w={d['ct']['best_params']['base_width']}, bs={d['ct']['best_params']['batch_size']}, loss={d['ct']['best_params']['loss']}, lr={d['ct']['best_params']['lr']:.4e}, drop={d['ct']['best_params']['dropout']:.3f} / Test {d['ct']['summary']['primary']['roc_auc']['mean']:.4f} ± {d['ct']['summary']['primary']['roc_auc']['std']:.4f} ({d['ct']['pruning_50pct']['pruned_params']:,} params, {d['ct']['pruning_50pct']['speedup_b64']:.2f}× B=64)</td></tr>
             </tbody>
           </table>
         </div>

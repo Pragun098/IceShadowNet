@@ -49,6 +49,7 @@ make reproduce   # runs bash run_all.sh (fixed seeds: 42, 123, 2024)
 | **ResNet_pretrained** | `0.815 / 0.480 / 0.489` | `0.924 / 0.654 / 0.730` | `0.602 / 0.137 / 0.236` | `0.751 / 0.385 / 0.473` | — |
 | **DecisionTree** | `0.616 / 0.213 / 0.314` | `0.602 / 0.241 / 0.336` | `0.508 / 0.104 / 0.184` | `0.630 / 0.247 / 0.386` | — |
 | *IceUNet (Optuna, single run, excluded from ranking)* | *`0.8497` ROC (single run)* | — | — | — | — |
+| *CustomCNN (Optuna, 20 val trials, 3-seed, excluded)* | *`0.8336 ± 0.0048` ROC / `0.5255` PR / `0.5179` F1* | *`0.941`* | *`0.654`* | *`0.754`* | — (Val `0.7905`) |
 
 ### Pixel-Level Localization (`8,265,728` Patch Pixels vs. `3,129,344` De-Duplicated Strip Pixels)
 

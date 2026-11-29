@@ -625,6 +625,7 @@
           <tr><td>ResNet-18 (ImageNet)</td><td>0.815 / 0.480 / 0.489</td><td>0.924 / 0.654 / 0.730</td><td>0.602 / 0.137 / 0.236</td><td>0.751 / 0.385 / 0.473</td><td>—</td></tr>
           <tr><td>Decision Tree (depth 3)</td><td>0.616 / 0.213 / 0.314</td><td>0.602 / 0.241 / 0.336</td><td>0.508 / 0.104 / 0.184</td><td>0.630 / 0.247 / 0.386</td><td>—</td></tr>
           <tr class="muted-row"><td><em>IceUNet (Optuna, single run)</em></td><td><em>0.8497 ROC</em></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+          <tr class="muted-row"><td><em>CustomCNN (Optuna, 20 val trials, 3-seed, excluded)</em></td><td><em>0.8336 ± 0.0048 ROC</em></td><td><em>0.941 / 0.776 / 0.744</em></td><td><em>0.654 / 0.210 / 0.265</em></td><td><em>0.754 / 0.347 / 0.464</em></td><td>— (Val 0.7905)</td></tr>
             </tbody>
           </table>
         </div>
@@ -973,6 +974,7 @@
               <tr><td>SimCLR SSL</td><td>Pretrain split / Epochs / Temp / Batch</td><td>11,868 Train+Val patches / 35 / 0.2 / 64</td></tr>
               <tr><td>IceUNet Base</td><td>base_ch / dropout_p / T MC / Loss</td><td>24 (24–48–96–192) / 0.15 / 20 passes / 0.5 BCE(pos_weight≤50) + 0.5 Dice</td></tr>
               <tr><td>Optuna (Val-Only)</td><td>12 trials best params / Val PR-AUC</td><td>base_ch=16, lr=8.5742e-04, p=0.198, dice_w=0.228 / 0.01086</td></tr>
+              <tr><td>CustomCNN Optuna (Val-Only)</td><td>20 trials / 3-seed Test ROC / 50% pruned</td><td>w=24, bs=32, loss=focal, lr=6.1771e-04, drop=0.566 / Test 0.8336 ± 0.0048 (87,457 params, 1.76× B=64)</td></tr>
             </tbody>
           </table>
         </div>
