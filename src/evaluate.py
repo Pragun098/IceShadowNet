@@ -260,34 +260,47 @@ def block_bootstrap_evaluation(
     mcc_list = []
     bal_acc_list = []
     f1_conditional_list = []
+    _cache = {}
 
     for _ in range(n_bootstraps):
         sampled_strips = rng.choice(unique_strips, size=len(unique_strips), replace=True)
-        sampled_indices = np.concatenate([strip_map[s] for s in sampled_strips])
+        cache_key = tuple(sorted(sampled_strips.tolist()))
+        if cache_key not in _cache:
+            sampled_indices = np.concatenate([strip_map[s] for s in cache_key])
+            y_boot = y_true[sampled_indices]
+            p_boot = y_probs[sampled_indices]
+            if len(np.unique(y_boot)) < 2:
+                _cache[cache_key] = None
+            else:
+                pred_boot = (p_boot >= threshold).astype(int)
+                f1_val = f1_score(y_boot, pred_boot, zero_division=0)
+                mcc_val = matthews_corrcoef(y_boot, pred_boot)
+                bal_acc_val = balanced_accuracy_score(y_boot, pred_boot)
+                _cache[cache_key] = (
+                    f1_val,
+                    bool(np.sum(pred_boot == 1) > 0),
+                    roc_auc_score(y_boot, p_boot),
+                    average_precision_score(y_boot, p_boot),
+                    mcc_val,
+                    bal_acc_val,
+                )
 
-        y_boot = y_true[sampled_indices]
-        p_boot = y_probs[sampled_indices]
-
-        # Default bootstrap keeps all resamples with >=1 ground-truth positive
-        if len(np.unique(y_boot)) < 2:
+        cached = _cache[cache_key]
+        if cached is None:
             continue
-
-        pred_boot = (p_boot >= threshold).astype(int)
-        f1_val = f1_score(y_boot, pred_boot, zero_division=0)
-        mcc_val = matthews_corrcoef(y_boot, pred_boot)
-        bal_acc_val = balanced_accuracy_score(y_boot, pred_boot)
+        f1_val, has_pos_pred, roc_v, pr_v, mcc_val, bal_acc_val = cached
 
         # Track conditional F1 (conditional on >=1 detection, sensitivity only)
-        if f1_val > 0.0 and np.sum(pred_boot == 1) > 0:
+        if f1_val > 0.0 and has_pos_pred:
             f1_conditional_list.append(f1_val)
 
         # Skip TP=0 only if explicit flag is set (sensitivity analysis only)
-        if skip_tp_zero and (f1_val == 0.0 or np.sum(pred_boot == 1) == 0):
+        if skip_tp_zero and (f1_val == 0.0 or not has_pos_pred):
             continue
 
         f1_list.append(f1_val)
-        roc_auc_list.append(roc_auc_score(y_boot, p_boot))
-        pr_auc_list.append(average_precision_score(y_boot, p_boot))
+        roc_auc_list.append(roc_v)
+        pr_auc_list.append(pr_v)
         mcc_list.append(mcc_val)
         bal_acc_list.append(bal_acc_val)
 

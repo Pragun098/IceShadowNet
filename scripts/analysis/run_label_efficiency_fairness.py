@@ -1,29 +1,36 @@
 """
 scripts/analysis/run_label_efficiency_fairness.py
 =================================================
-Item 2 (Block 5): Label-Efficiency Fairness Check.
+P0-B / Item 2 (Block 5): Label-Efficiency Fairness Check.
 Evaluates LogisticRegression (10/25/50/100% stratified train subsamples, 3 seeds)
-on the identical frozen split and compares against CustomCNN, ResNet_SSL,
-ResNet_scratch, and ResNet_pretrained from reports/real/ssl_label_efficiency.json.
+on the identical frozen split, merges with CustomCNN, ResNet_SSL, ResNet_scratch,
+and ResNet_pretrained from reports/real/ssl_label_efficiency.json, and renders
+Fig. 4 (`reports/real/figures/label_efficiency_curve.png` and `docs/figures/`).
 
 Outputs:
   - reports/real/label_efficiency_fairness.json
   - reports/real/label_efficiency_fairness.md
+  - reports/real/figures/label_efficiency_curve.png
 """
 
-import os
-import sys
 import json
+import os
+import shutil
+import sys
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedShuffleSplit
 from sklearn.metrics import roc_auc_score, average_precision_score, f1_score, balanced_accuracy_score
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
 from src.evaluate import tune_threshold_on_val
 
 PROCESSED_REAL = "data/processed_real"
 REPORTS_REAL = "reports/real"
+FIGURES_DIR = os.path.join(REPORTS_REAL, "figures")
 
 
 def extract_tabular_features(imgs):
@@ -56,6 +63,36 @@ def strip_bootstrap_ci(y_true, y_probs, strip_ids, n_boot=1000, seed=42):
         [float(np.percentile(rocs, 2.5)), float(np.percentile(rocs, 97.5))],
         [float(np.percentile(prs, 2.5)), float(np.percentile(prs, 97.5))],
     )
+
+
+def plot_label_efficiency_roc(combined: list, out_png: str):
+    styles = [
+        ("CustomCNN", "CustomCNN", "#2b6cb0", "D", 2.1),
+        ("LogisticRegression", "Logistic Regression", "#141413", "P", 2.1),
+        ("ResNet_SSL", "ResNet-18 (SimCLR SSL)", "#d97757", "o", 2.4),
+        ("ResNet_scratch", "ResNet-18 (scratch)", "#2f855a", "s", 1.9),
+        ("ResNet_pretrained", "ResNet-18 (ImageNet)", "#6b46c1", "^", 1.9),
+    ]
+    plt.figure(figsize=(8.2, 4.9))
+    for mkey, label, col, mk, lw in styles:
+        sub = sorted([r for r in combined if r["model"] == mkey], key=lambda r: r["percent"])
+        if not sub:
+            continue
+        xs = [r["percent"] for r in sub]
+        ys = np.array([r["roc_auc_mean"] for r in sub])
+        errs = np.array([r["roc_auc_std"] for r in sub])
+        plt.plot(xs, ys, marker=mk, color=col, linewidth=lw, label=label)
+        plt.fill_between(xs, ys - errs, ys + errs, color=col, alpha=0.12)
+    plt.xlabel("Labeled Training Fraction (%)", fontsize=10.5, fontweight="bold")
+    plt.ylabel("Test Patch ROC-AUC (Mean ± SD)", fontsize=10.5, fontweight="bold")
+    plt.title("Label Efficiency Across 10%–100% Training Data (Main Benchmark Recipe)", fontsize=11.5, fontweight="bold")
+    plt.xticks([10, 25, 50, 100])
+    plt.ylim(0.50, 0.88)
+    plt.grid(True, linestyle="--", alpha=0.35)
+    plt.legend(loc="lower right", fontsize=8.8)
+    plt.tight_layout()
+    plt.savefig(out_png, dpi=150)
+    plt.close()
 
 
 def main():
@@ -132,11 +169,14 @@ def main():
 
     combined = ssl_summary + lr_summary
     with open(os.path.join(REPORTS_REAL, "label_efficiency_fairness.json"), "w", encoding="utf-8") as jf:
-        json.dump({"summary": combined, "lr_runs": lr_runs}, jf, indent=2)
+        json.dump({"recipe": ssl_data.get("recipe", {}), "summary": combined, "lr_runs": lr_runs}, jf, indent=2)
+
+    curve_png = os.path.join(FIGURES_DIR, "label_efficiency_curve.png")
+    plot_label_efficiency_roc(combined, curve_png)
 
     with open(os.path.join(REPORTS_REAL, "label_efficiency_fairness.md"), "w", encoding="utf-8") as mf:
         mf.write("# Label-Efficiency Fairness Benchmark (10% / 25% / 50% / 100%, 3 Seeds)\n\n")
-        mf.write("Includes `LogisticRegression` (tabular raw-intensity stats) and `CustomCNN` alongside `ResNet_SSL`, `ResNet_scratch`, and `ResNet_pretrained` on the identical frozen split (`N_test = 2,018`, prevalence `16.45%`).\n\n")
+        mf.write("Main-benchmark recipe (`30 epochs`, `patience=5` on Val ROC-AUC, `lr=1e-3`, `batch_size=16`, `pos_weight=5.09`) on the identical frozen split (`N_test = 2,018`, prevalence `16.45%`).\n\n")
         mf.write("| Fraction | N Train | Model | ROC-AUC (Mean ± Std) | 95% Seed CI | PR-AUC (Mean ± Std) | F1 (Val Th) |\n")
         mf.write("| :---: | :---: | :--- | :---: | :---: | :---: | :---: |\n")
         order = ["LogisticRegression", "CustomCNN", "ResNet_SSL", "ResNet_scratch", "ResNet_pretrained"]
@@ -153,18 +193,8 @@ def main():
                     f"{r['roc_auc_mean']:.4f} ± {r['roc_auc_std']:.4f} | {ci_str} | "
                     f"{r['pr_auc_mean']:.4f} ± {r['pr_auc_std']:.4f} | {r['f1_mean']:.4f} |\n"
                 )
-        mf.write("\n## Fairness Verdict: Does `ResNet_SSL` Beat `LogisticRegression` & `CustomCNN`?\n\n")
-        for pct in [10, 25, 50, 100]:
-            lr_r = [r for r in combined if r["percent"] == pct and r["model"] == "LogisticRegression"][0]
-            cnn_r = [r for r in combined if r["percent"] == pct and r["model"] == "CustomCNN"][0]
-            ssl_r = [r for r in combined if r["percent"] == pct and r["model"] == "ResNet_SSL"][0]
-            mf.write(
-                f"- **{pct}% labels:** `ResNet_SSL` ({ssl_r['roc_auc_mean']:.4f} ROC-AUC, {ssl_r['pr_auc_mean']:.4f} PR-AUC) vs. "
-                f"`LogisticRegression` ({lr_r['roc_auc_mean']:.4f} / {lr_r['pr_auc_mean']:.4f}) vs. "
-                f"`CustomCNN` ({cnn_r['roc_auc_mean']:.4f} / {cnn_r['pr_auc_mean']:.4f})\n"
-            )
 
-    print("Saved reports/real/label_efficiency_fairness.json and reports/real/label_efficiency_fairness.md")
+    print("Saved reports/real/label_efficiency_fairness.{json,md} and figures/label_efficiency_curve.png")
 
 
 if __name__ == "__main__":

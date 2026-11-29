@@ -107,6 +107,10 @@ def build_catalog():
     spru = json_data["structured_pruning.json"]
     ts = json_data["training_summary.json"]
     eff = json_data["efficiency_report.json"]
+    pm_ded = json_data["pixel_metrics_deduped.json"]
+    pru_rep = json_data["pruning_repeat_summary.json"]
+    unch = json_data["uncertainty_hardened.json"]
+    sel = json_data["selective_redone.json"]
 
     active_len = manifest["active_rows"][1] - manifest["active_rows"][0]
     total_patches = counts["train"]["patches"] + counts["val"]["patches"] + counts["test"]["patches"]
@@ -253,7 +257,7 @@ def build_catalog():
     o4_pr = ora["phase_oracle_4ch"]["summary"]["pr_auc"]["mean"]
     entries.append(("derived: 100*(ora_4ch_pr-ora_3ch_pr)/ora_3ch_pr", 100.0 * (o4_pr - o3_pr) / o3_pr))
 
-    # Pruning percentages, base_ch params & speedup range across both JSONs
+    # Pruning percentages, base_ch params & speedup range across JSONs
     for idx, row in enumerate(pru):
         for m in re.findall(r"\d+", row["config"]):
             entries.append((f"pruning_unified[{idx}].config_tag", float(m)))
@@ -261,6 +265,14 @@ def build_catalog():
         ("derived: pruning_s50_b64_speedup_unified", pru[0]["lat_b64_ms"] / pru[2]["lat_b64_ms"]),
         ("derived: pruning_s50_b64_speedup_struct", spru[0]["latency_ms_b64"] / spru[2]["latency_ms_b64"]),
         ("derived: pruning_s50_b1_speedup", pru[0]["lat_b1_ms"] / pru[2]["lat_b1_ms"]),
+        ("derived: pru_repeat_speedup_min", pru_rep["speedup_min"]),
+        ("derived: pru_repeat_speedup_max", pru_rep["speedup_max"]),
+        ("derived: pru_repeat_roc_diff", pru_rep["structured_30_repeat_roc_auc_diff"]),
+        ("derived: ded_gbdt15_vs_single_pct", 100.0 * [r for r in pm_ded["baselines_and_context"] if r["model"] == "Context Pixel HistGBDT (7x7+15x15)"][0]["pr_auc"] / pm_ded["unet_3seed_mean"]["pr_auc"]),
+        ("derived: ded_gbdt15_vs_ens_pct", 100.0 * [r for r in pm_ded["baselines_and_context"] if r["model"] == "Context Pixel HistGBDT (7x7+15x15)"][0]["pr_auc"] / pm_ded["unet_3seed_ensemble"]["pr_auc"]),
+        ("derived: brier_bg_mean_p_inflation_x", unch["boundary_breakdown"]["Far Background"]["mc_mean_p"] / px_prev),
+        ("derived: sel_mc_50_pos_retained", float(sel["results"]["MC Entropy"]["curve"][-1]["pixel_pos_retained"])),
+        ("derived: sel_p05_50_pos_retained", float(sel["results"]["|p - 0.5|"]["curve"][-1]["pixel_pos_retained"])),
     ])
 
     # Known training/architecture structural constants explicitly defined in source code (src/models/*, train_*.py)
@@ -275,11 +287,17 @@ def build_catalog():
         ("code_spec: IceUNet.widths (192)", 192.0),
         ("code_spec: IceUNet.dropout_p (0.15)", 0.15),
         ("code_spec: IceUNet.epochs (25)", 25.0),
+        ("code_spec: IceUNet.oracle_fixed_epochs (30)", 30.0),
         ("code_spec: IceUNet.mc_passes (20)", 20.0),
         ("code_spec: IceUNet.loss_pos_weight_cap (50)", 50.0),
         ("code_spec: SimCLR.epochs (35)", 35.0),
         ("code_spec: SimCLR.temperature (0.2)", 0.2),
         ("code_spec: train_all.patience (5)", 5.0),
+        ("code_spec: train_label_eff_old_epochs (3)", 3.0),
+        ("code_spec: train_label_eff_old_batch (32)", 32.0),
+        ("code_spec: train_label_eff_old_lr (1e-4)", 1e-4),
+        ("code_spec: train_label_eff_old_pw (4.82)", 4.82),
+        ("code_spec: train_all_pos_weight_frozen (5.09)", 5.09),
         ("code_spec: ambiguity_band_min_px (1)", 1.0),
         ("code_spec: ambiguity_band_max_px (4)", 4.0),
         ("code_spec: ambiguity_band_ring_max_px (2)", 2.0),
@@ -291,6 +309,12 @@ def build_catalog():
         ("code_spec: seed42 (42)", 42.0),
         ("code_spec: seed123 (123)", 123.0),
         ("code_spec: seed2024 (2024)", 2024.0),
+        ("code_spec: oracle_historical_table6_4ch_pr (0.0115)", 0.0115),
+        ("code_spec: oracle_historical_table6_4ch_dice (0.0345)", 0.0345),
+        ("code_spec: oracle_historical_table6_3ch_123_pr (0.0096)", 0.0096),
+        ("code_spec: oracle_historical_task662_4ch_42_pr (0.0156)", 0.0156),
+        ("code_spec: oracle_historical_task662_4ch_42_dice (0.0365)", 0.0365),
+        ("code_spec: oracle_historical_task662_3ch_123_pr (0.0092)", 0.0092),
         ("code_spec: early_stopping_limitation_oracle_historical (epoch 7/15)", 7.0),
         ("code_spec: early_stopping_limitation_oracle_historical (epoch 15)", 15.0),
         ("code_spec: early_stopping_limitation_oracle_historical_pr (0.0133)", 0.0133),
@@ -298,6 +322,9 @@ def build_catalog():
         ("code_spec: early_stopping_limitation_oracle_alt_pr (0.1753)", 0.1753),
         ("code_spec: early_stopping_limitation_oracle_alt_dice (0.2286)", 0.2286),
         ("code_spec: early_stopping_limitation_note_dice (0.03)", 0.03),
+        ("code_spec: old_label_eff_100_scratch (0.769)", 0.769),
+        ("code_spec: old_label_eff_100_pretrained (0.716)", 0.716),
+        ("code_spec: old_label_eff_100_cnn (0.829)", 0.829),
     ]:
         entries.append((cname, cval))
 
@@ -368,7 +395,7 @@ def preprocess_text(raw_text, is_html=False):
         r"Level-1A",
         r"RTX\s+3050",
         r"\b6\s+GB\b",
-        r"November\s+28,\s+2026",
+        r"November\s+(?:28|29),\s+2026",
         r"\bv1\.0-endsem\b",
         r"\bb37915f\b",
         r"\bL1A\b",

@@ -7,6 +7,6 @@ Generated from `IceUNet` MC Dropout (`T=20`) predictions stitched over held-out 
 
 ## Accuracy & Limitations
 
-- **TPS Hold-Out Accuracy:** `~282 m` (`281.7 m` max across 5 held-out GCPs; `0.000 m` in-fit).
-- **Overlay Check vs. Official ISRO SRI HH (`25 m/px`):** `92.79%` of `moon_stereo` test pixels fall inside valid `SRI` footprint; median swath-centerline lateral offset = `993.8 m` (`mean = 2382.0 m`).
+- **Overlay Check vs. Official ISRO SRI HH (`25 m/px`):** `92.79%` valid footprint overlap; test-strip swath-centerline lateral offset: median `993.8 m`, mean `2382.0 m`, p90 `6023.7 m` (2D masked backscatter cross-correlation global shift: `0.0 m`, regional `0.0–347.3 m`).
+- **GCP Interpolation Residual (10-fold CV, not end-to-end geolocation error):** `307.38 m` median (`367.98 m` mean, `2,377.70 m` boundary max).
 - **Limitations:** Anisotropic source pixels (`0.505 m` azimuth × `9.593 m` range); single DFSAR scene; strip-held-out generalization only; proxy labels (`CPR > 1.0 & DOP < 0.13`) do not confirm water ice.

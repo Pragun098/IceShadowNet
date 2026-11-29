@@ -52,6 +52,13 @@ interface SegData {
     ten_fold_max_m: number;
     overlap_definition: string;
   };
+  georef_summary?: {
+    swath_offset_median_m: number;
+    swath_offset_mean_m: number;
+    swath_offset_p90_m: number;
+    overlap_pct: number;
+    sri_ncc?: { ncc_global?: { offset_m: number } };
+  };
 }
 
 export default function SegmentationPage() {
@@ -99,6 +106,7 @@ export default function SegmentationPage() {
   const pruning = data.pruning_unified || [];
   const optuna = data.efficiency?.optuna;
   const georef = data.georef_10fold;
+  const georefSummary = data.georef_summary;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-10">
@@ -111,9 +119,11 @@ export default function SegmentationPage() {
         </h1>
         <p className="mt-2 text-sm text-neutral-400 max-w-3xl">
           Lightweight MC-Dropout <code className="text-cyan-300">IceUNet</code> trained on intensity-only [HH, HV, VV]
-          log-intensities. Improves localization over context-free baselines (0.0093–0.0110 Pixel PR-AUC, 17.6×–20.9×
-          over 0.0527% prevalence), with context-matched 7×7+15×15 HistGBDT reaching 0.0077 (14.6×). Single DFSAR
-          scene, anisotropic 0.505 m × 9.593 m pixels, proxy labels (not confirmed water ice).
+          log-intensities. Pixel PR-AUC spans {unetRuns.length ? `${Math.min(...unetRuns.map((r) => r.pooled_val_th.pr_auc)).toFixed(4)}–${(ens?.pr_auc || 0).toFixed(4)}` : '0.0093–0.0110'} ({((ens?.pr_auc || 0) / pxPrev).toFixed(1)}× ensemble lift over {(100 * pxPrev).toFixed(4)}% prevalence), with context-matched 7×7+15×15 HistGBDT reaching{' '}
+          {(() => {
+            const gbdt = ctx.find((r) => r.model.includes('HistGBDT') && r.windows.includes('15x15'));
+            return gbdt ? `${gbdt.pr_auc.toFixed(4)} (${gbdt.lift_over_prevalence.toFixed(1)}×)` : '0.0083';
+          })()}. Single DFSAR scene, anisotropic 0.505 m × 9.593 m pixels, proxy labels (not confirmed water ice).
         </p>
       </div>
 
@@ -191,7 +201,7 @@ export default function SegmentationPage() {
               )}
               {oracle4 && (
                 <tr className="bg-amber-950/20 text-amber-200">
-                  <td className="px-4 py-2.5 italic">Phase Oracle IceUNet (4-ch γ_HHVV, CIRCULAR diagnostic, 3 seeds)</td>
+                  <td className="px-4 py-2.5 italic">Phase Oracle IceUNet (4-ch γ_HHVV, CIRCULAR inconclusive diagnostic, 3 seeds, fixed 30 ep)</td>
                   <td className="px-4 py-2.5">64×64</td>
                   <td className="px-4 py-2.5">{oracle4.pr_auc.mean.toFixed(4)} ± {oracle4.pr_auc.std.toFixed(4)}</td>
                   <td className="px-4 py-2.5">{oracle4.lift.mean.toFixed(1)}× ± {oracle4.lift.std.toFixed(1)}×</td>
@@ -253,9 +263,18 @@ export default function SegmentationPage() {
           </div>
           {georef && (
             <p className="text-xs text-neutral-400 pt-2 border-t border-neutral-800">
-              <span className="text-neutral-200 font-semibold">10-Fold GCP TPS CV (676 GCPs):</span> mean{' '}
-              {georef.ten_fold_mean_m.toFixed(1)} m / median {georef.ten_fold_median_m.toFixed(1)} m / max{' '}
-              {georef.ten_fold_max_m.toFixed(1)} m. {georef.overlap_definition}
+              {georefSummary && (
+                <>
+                  <span className="text-neutral-200 font-semibold">SRI Overlay Offset (Headline):</span> median{' '}
+                  {georefSummary.swath_offset_median_m.toFixed(1)} m / mean{' '}
+                  {georefSummary.swath_offset_mean_m.toFixed(1)} m / p90{' '}
+                  {georefSummary.swath_offset_p90_m.toFixed(1)} m ({georefSummary.overlap_pct.toFixed(2)}% overlap;
+                  global 2D NCC {georefSummary.sri_ncc?.ncc_global?.offset_m?.toFixed(1) ?? '0.0'} m).{' '}
+                </>
+              )}
+              <span className="text-neutral-200 font-semibold">10-Fold GCP TPS Interpolation Residual Only:</span>{' '}
+              median {georef.ten_fold_median_m.toFixed(2)} m / mean {georef.ten_fold_mean_m.toFixed(1)} m / max{' '}
+              {georef.ten_fold_max_m.toFixed(1)} m.
             </p>
           )}
         </div>

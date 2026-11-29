@@ -23,20 +23,7 @@
       --accent: #d97757;
       --accent-hover: #c15f3c;
       --callout-bg: #f5f2eb;
-      color-scheme: light dark;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #1f1e1d;
-        --surface: #292826;
-        --surface-alt: #32312e;
-        --text: #faf9f5;
-        --muted: #b8b5ac;
-        --border: #3d3d3a;
-        --accent: #d97757;
-        --accent-hover: #e58d6f;
-        --callout-bg: #262523;
-      }
+      color-scheme: light;
     }
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
@@ -491,8 +478,8 @@
         <div class="eyebrow">Technical Research Report</div>
         <h1>IceShadowNet</h1>
         <p class="subtitle">Deep Learning Detection, Pixel-Level Localization, and Statistical Evaluation of Lunar South Polar Radar Anomalies in Chandrayaan-2 DFSAR L-Band Quad-Pol Imagery</p>
-        <p class="meta-authors">Nishit Patel &amp; Project Team (Data &amp; Labeling; Custom CNN; ResNet; Evaluation &amp; Explainability; Integration &amp; Report)</p>
-        <p class="meta-affiliation">Department of Computer Science &amp; Engineering, RV University, Bengaluru · November 28, 2026</p>
+        <p class="meta-authors">Nishit Patel, Pragun Lal Shrestha, Pranav Adhikari, Sameera Simha J, Unique Bhakta Shrestha</p>
+        <p class="meta-affiliation">School of Computer Science and Engineering, RV University, Bengaluru · November 29, 2026</p>
         <div class="actions">
           <a class="btn btn-primary" href="/IceShadowNet/dashboard/">Interactive Dashboard</a>
           <a class="btn" href="https://github.com/nish-debug15/IceShadowNet" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
@@ -502,15 +489,16 @@
 
       <section id="abstract">
         <h2>Abstract</h2>
-        <p>We evaluate deep learning for detecting anomalous polarimetric signatures across a single Chandrayaan-2 L-band quad-polarimetric synthetic aperture radar strip (13,886 patches partitioned along twenty non-overlapping orbital strips into deterministic training, validation, and held-out test subsets with strict separation between label thresholds and intensity inputs). On patch-level anomaly classification in five-fold blocked-strip cross-validation, a lightweight convolutional network (0.8124 ROC-AUC) is statistically indistinguishable from regularised logistic regression (0.8118 ROC-AUC), ImageNet pretraining degrades accuracy, and in-domain contrastive pretraining offers no advantage over simple baselines. On pixel-level localization under severe class skew, a four-level U-Net ensemble reaches 0.0110 PR-AUC, yet context-matched gradient-boosted trees on local statistical features already recover 0.0077 PR-AUC. Monte Carlo dropout and ensemble disagreement degrade retained accuracy when used for selective rejection, and even a circular complex-phase oracle leaves segmentation overlap near the information ceiling.</p>
+        <p>We evaluate deep learning for detecting anomalous polarimetric signatures across a single Chandrayaan-2 L-band quad-polarimetric synthetic aperture radar strip partitioned along twenty non-overlapping orbital strips into deterministic training, validation, and held-out test subsets with strict separation between label thresholds and intensity inputs. On patch-level classification in five-fold blocked-strip cross-validation, a lightweight convolutional network (0.8124 ROC-AUC) is statistically indistinguishable from regularized logistic regression (0.8118 ROC-AUC); ImageNet transfer degrades accuracy, and under matching training budgets self-supervised contrastive pretraining never surpasses lightweight convolutional baselines across any measured label fraction. On pixel-level localization under severe class skew, a three-seed U-Net ensemble reaches 0.0110 PR-AUC while context-matched gradient boosting already reaches 0.0077 PR-AUC, with consistent ordering after stitched strip de-duplication. Epistemic uncertainty fails selective prediction relative to random abstention, a fixed-budget circular phase-oracle diagnostic yields an inconclusive gain within run-to-run variance, and polar overlay onto official radar imagery exhibits a 993.8 m median test-strip centerline offset.</p>
 
         <div class="callout" role="note" aria-label="Key findings">
           <div class="callout-title">Key Findings</div>
           <ul>
-            <li><strong>Patch discrimination saturates at classical linear baselines:</strong> Five-fold blocked-strip cross-validation yields 0.8124 ± 0.0408 ROC-AUC for CustomCNN versus 0.8118 ± 0.0460 for Logistic Regression, with paired sub-block bootstrap differences crossing zero (ΔROC-AUC = +0.0228 [-0.0109, +0.0546]).</li>
-            <li><strong>Transfer and self-supervised pretraining fail to surpass simple baselines:</strong> ImageNet weights underperform training from scratch (0.815 vs 0.840 pooled ROC-AUC), and SimCLR trained on 11,868 unlabeled radar patches (0.7892 at 10% labels) does not beat Logistic Regression (0.8036) or CustomCNN (0.8080).</li>
-            <li><strong>Local spatial context drives most pixel-localization gains:</strong> A three-seed IceUNet ensemble achieves 0.0110 PR-AUC (20.9× lift over 0.0527% prevalence) compared to 0.0012 (2.3×) for per-pixel linear classification, but context-matched 7x7+15x15 HistGBDT recovers 82.6% of single-seed IceUNet PR-AUC (69.8% of ensemble).</li>
-            <li><strong>Uncertainty fails selective prediction and phase limits segmentation overlap:</strong> Although score dispersion separates errors better than random (error-detection AUROC 0.8310 for |p − 0.5| vs 0.5240 random), rejecting half of test patches lowers ROC-AUC from 0.8456 to 0.7759 (EnsVar) and 0.7616 (MC Entropy); normalized thin-plate-spline georeferencing matches the official 25 m/px SRI footprint across 92.79% of pixels with a 307.38 m median error.</li>
+            <li><strong>Patch discrimination saturates at classical linear baselines:</strong> Five-fold blocked-strip cross-validation yields 0.8124 ± 0.0408 ROC-AUC for CustomCNN versus 0.8118 ± 0.0460 for Logistic Regression, with all listed paired sub-block bootstrap intervals crossing zero (CustomCNN − Logistic Regression ΔROC-AUC = +0.0228 [-0.0109, +0.0546]).</li>
+            <li><strong>ImageNet transfer degrades accuracy, and recipe-matched SimCLR trails CustomCNN:</strong> Using the exact main-benchmark recipe across 10%–100% labels resolves an earlier 3-epoch/lr=1e-4 divergence (100% scratch 0.8215, ImageNet 0.7910, CustomCNN 0.8344); SimCLR on 11,868 unlabeled patches beats scratch ResNet at low labels (0.7962 vs 0.7823 at 10%), yet trails CustomCNN at every fraction (0.8145–0.8344) and Logistic Regression through 50%.</li>
+            <li><strong>Local context dominates pixel gains, deduped ranking holds, and phase oracle is inconclusive:</strong> A three-seed IceUNet ensemble achieves 0.0110 patch-pixel PR-AUC (0.0117 PR-AUC / 0.0337 Dice on 3,129,344 de-duplicated pixels), a higher point estimate than single-run 7x7+15x15 HistGBDT (not tested), though HistGBDT recovers 82.6% (80.6% deduped) of single-seed IceUNet PR-AUC; meanwhile the fixed 30-epoch 3-seed circular phase-oracle (ΔPR-AUC = +0.0037) remains an inconclusive diagnostic with gains inside run-to-run variance (0.0041).</li>
+            <li><strong>Uncertainty fails selective prediction and negatives inflate Brier MSE:</strong> Although error-detection AUROC exceeds random (0.8310 for |p − 0.5| vs 0.5240 random), rejecting half of test patches lowers ROC-AUC from 0.8456 to 0.7759 (EnsVar) and 0.7616 (MC Entropy), and background negatives average p = 0.0426 vs 0.0005 prevalence (~80.9× inflation).</li>
+            <li><strong>Georeferencing vs. SRI overlay alignment:</strong> Overlaid onto the official 25 m/px ISRO SRI HH mosaic (92.79% valid test overlap), the test-strip swath exhibits a headline centerline offset of 993.8 m median (2382.0 m mean, 6023.7 m p90), alongside 0.0 m global / 347.3 m max local 2D NCC pixel shift; 307.38 m reflects internal 10-fold GCP TPS interpolation residual only.</li>
           </ul>
         </div>
       </section>
@@ -518,16 +506,16 @@
       <section id="sec-1">
         <h2>1. Introduction</h2>
         <p>Permanently shadowed regions (PSRs) near the lunar south pole host cryogenic micro-environments capable of trapping subsurface water ice, making automated polar radar mapping a high-priority reconnaissance objective <span class="cite-group"><a href="#ref-1" class="cite-link">[1]</a><a href="#ref-3" class="cite-link">[3]</a><a href="#ref-5" class="cite-link">[5]</a></span>. Orbiting L-band and S-band synthetic aperture radars measure circular polarization ratio (CPR) and degree of polarization (DOP), which are classically thresholded per resolution cell to highlight anomalous volume scattering or specular ice-like returns.</p>
-        <p>A critical methodological gap arises whenever machine learning models are evaluated on orbital lunar radar: physical ground truth does not exist across kilometer-scale orbital strips. Supervised labels must therefore be constructed from derived polarimetric proxy rules (here CPR &gt; 1.0 and DOP &lt; 0.13) <span class="cite-group"><a href="#ref-2" class="cite-link">[2]</a><a href="#ref-3" class="cite-link">[3]</a></span>. Because CPR &gt; 1.0 is physically ambiguous—equally triggered by radar-facing crater inner walls, wavelength-scale blocky ejecta, and rough regolith <span class="cite-group"><a href="#ref-2" class="cite-link">[2]</a></span>—a classifier must neither claim physical water-ice confirmation nor trivially rediscover algebraic CPR and DOP ratios handed to it inside its input tensor.</p>
+        <p>A critical methodological gap arises whenever machine learning models are evaluated on orbital lunar radar: physical ground truth does not exist across kilometer-scale orbital strips. Supervised labels must therefore be constructed from derived polarimetric proxy rules (here CPR &gt; 1.0 and DOP &lt; 0.13) <span class="cite-group"><a href="#ref-2" class="cite-link">[2]</a><a href="#ref-3" class="cite-link">[3]</a></span>. Since CPR &gt; 1.0 is physically ambiguous—also elevated by surface/subsurface roughness, local slopes, and buried rock inclusions <span class="cite-group"><a href="#ref-2" class="cite-link">[2]</a><a href="#ref-3" class="cite-link">[3]</a></span>—a classifier must neither claim physical water-ice confirmation nor trivially rediscover algebraic CPR and DOP ratios handed to it inside its input tensor.</p>
         <p>In IceShadowNet, we construct a leak-free, strictly intensity-only benchmark over a single Chandrayaan-2 Dual-Frequency SAR (DFSAR) Level-1A quad-polarimetric strip <span class="cite-group"><a href="#ref-6" class="cite-link">[6]</a></span>. Our goal is to test without circularity whether spatial texture across raw log-intensities [HH, HV, VV] allows convolutional networks, residual networks, self-supervised pretraining, and U-Net segmentation to outperform linear and tree baselines at patch classification, pixel localization, uncertainty-based abstention, and Moon polar stereographic mapping.</p>
         <p>This study makes four empirical contributions:</p>
         <ol>
           <li><strong>Leak-free spatial benchmark and deterministic split:</strong> We enforce 256-row azimuth guard buffers across all 20 strips and freeze a prevalence-matched split (Validation strips 2, 6, 17; Test strips 0, 8, 15) selected purely from label prevalence with zero model feedback, verified by automated spatial-extent invariance tests.</li>
-          <li><strong>Fair cross-paradigm comparisons:</strong> Across five-fold blocked-strip CV, paired sub-block bootstrap, label-efficiency fractions (10%–100%), and context-matched 7x7+15x15 HistGBDT baselines, we separate genuine representation learning from simple spatial statistics.</li>
-          <li><strong>Failure analysis, selective-prediction audit, and ceiling diagnostics:</strong> We measure how transition-band ambiguity (1–4 positive pixels) drives false positives, expose probability-inflation effects on calibration and abstention curves, and run a 3-seed circular phase-oracle control to isolate missing complex coherence from extreme pixel imbalance.</li>
-          <li><strong>Validated Moon South Polar Stereographic export and strict audit trail:</strong> We stabilize thin-plate-spline (TPS) warping across 676 Ground Control Points (GCPs), cross-check footprint alignment against the official ISRO SRI mosaic, and bind every reported numeral to versioned JSON outputs via CI.</li>
+          <li><strong>Fair cross-paradigm comparisons:</strong> Across five-fold blocked-strip CV, paired sub-block bootstrap, label-efficiency fractions (10%–100%), and context-matched 7x7+15x15 HistGBDT baselines, we separate hierarchical representation learning from simple spatial statistics.</li>
+          <li><strong>Failure analysis, selective-prediction audit, and phase-oracle diagnostic:</strong> We examine how transition-band ambiguity (1–4 positive pixels) relates to false positives, inspect probability-inflation patterns on calibration and abstention curves, and run a deterministic 30-epoch 3-seed circular phase-oracle diagnostic to evaluate sensitivity to partial complex coherence.</li>
+          <li><strong>Validated Moon South Polar Stereographic export and strict audit trail:</strong> We stabilize thin-plate-spline (TPS) warping across 676 Ground Control Points (GCPs), quantify swath overlay offsets and 2D normalized cross-correlation shifts against the official ISRO SRI mosaic, and bind every reported numeral to versioned JSON outputs via CI.</li>
         </ol>
-        <p>We report negative findings openly alongside localization gains. In high-imbalance geophysical remote sensing, documenting when a 11.2M-parameter ResNet ties Logistic Regression or when Monte Carlo variance hurts selective risk is essential to prevent inflated claims from distorting orbital prospecting pipelines <span class="cite-group"><a href="#ref-7" class="cite-link">[7]</a><a href="#ref-17" class="cite-link">[17]</a><a href="#ref-18" class="cite-link">[18]</a></span>.</p>
+        <p>We report negative findings openly alongside localization gains. In high-imbalance geophysical remote sensing, documenting when a 11,177,025-parameter ResNet ties Logistic Regression or when Monte Carlo variance hurts selective risk is essential to prevent inflated claims from distorting orbital prospecting pipelines <span class="cite-group"><a href="#ref-7" class="cite-link">[7]</a><a href="#ref-17" class="cite-link">[17]</a><a href="#ref-18" class="cite-link">[18]</a></span>.</p>
       </section>
 
       <section id="sec-2">
@@ -539,7 +527,7 @@
 
       <section id="sec-3">
         <h2>3. Data</h2>
-        <p>Experiments operate on Chandrayaan-2 DFSAR Level-1A Single Look Complex / Slant-Range Intensity (SLI) quad-polarimetric data from scene <code>ch2_sar_ncxl_20260308t062017233</code>, archived at ISRO PRADAN/ISSDC <sup><a href="#fn-1" id="fnref-1" class="fn-ref">[n1]</a></sup>. The full slant-range strip spans 319,812 azimuth rows by 116 range columns, with highly anisotropic nominal pixel spacing of 0.505 m along-track by 9.593 m across-track (19.0× anisotropy). Because rows 0 through 90,623 contain zero-padded invalid fill, validity gating on finite non-zero quad-pol pixels restricts extraction to active rows 90,624–319,812 (229,188 rows, or 71.66% of the acquisition).</p>
+        <p>Experiments operate on Chandrayaan-2 DFSAR Level-1A Single Look Complex / Slant-Range Intensity (SLI) quad-polarimetric data from scene <code>ch2_sar_ncxl_20260308t062017233</code>, archived at ISRO PRADAN/ISSDC <sup><a href="#fn-1" id="fnref-1" class="fn-ref">[n1]</a></sup>. The full slant-range strip spans 319,812 azimuth rows by 116 range columns, with highly anisotropic nominal pixel spacing of 0.505 m along-track by 9.593 m across-track (19.0× anisotropy). Rows 0 through 90,623 contain zero-padded invalid fill; validity gating on finite non-zero quad-pol pixels therefore restricts extraction to active rows 90,624–319,812 (229,188 rows, or 71.66% of the acquisition).</p>
         <p>Ground-truth anomaly masks are derived in the circular receive basis from complex quad-pol elements [Shh, Shv, Svh, Svv] after reciprocal cross-polarization symmetrization, Shv_sym = 0.5(Shv + Svh):</p>
         <div class="equation">
           S_RR = 0.5 · ((Shh − Svv) + 2i · Shv_sym),&nbsp;&nbsp;&nbsp;S_RL = 0.5 · (Shh + Svv)<br />
@@ -579,11 +567,11 @@
       <section id="sec-4">
         <h2>4. Experimental Protocol</h2>
         <h3>4.1 Deterministic Strip Split, Guard Buffer, &amp; Anti-Circularity</h3>
-        <p>Sliding windows with stride 32 and patch size 64 overlap adjacent rows; random patch splitting would leak spatially correlated speckle across splits <span class="cite-group"><a href="#ref-7" class="cite-link">[7]</a></span>. We divide active rows sequentially into 20 contiguous along-track strips and enforce 256-row azimuth guard buffers (4× patch width) whenever adjacent strips belong to different splits, verified programmatically to guarantee zero pixel-coordinate overlap. To replace unstable random strip selection, all 100,100 non-adjacent three-strip validation and test pairs were searched deterministically before training any model using label prevalence criteria only (≥300 positives per held-out split, prevalence within 0.7×–1.4× training prevalence, and at most 40% of test positives from any single strip; Appendix C). This rule selected Validation strips [2, 6, 17] and Test strips [0, 8, 15], with zero model feedback.</p>
+        <p>Sliding windows with stride 32 and patch size 64 share 50% spatial overlap between adjacent patches, so random patch splitting would leak shared pixels and correlated local backscatter texture directly across train and test partitions. We divide active rows sequentially into 20 contiguous along-track strips and enforce 256-row azimuth guard buffers (4× patch width) whenever adjacent strips belong to different splits, verified programmatically to guarantee zero pixel-coordinate overlap. To replace unstable random strip selection, all 100,100 non-adjacent three-strip validation and test pairs were searched deterministically before training any model using label prevalence criteria only (≥300 positives per held-out split, prevalence within 0.7×–1.4× training prevalence, and at most 40% of test positives from any single strip; Appendix C). This rule selected Validation strips [2, 6, 17] and Test strips [0, 8, 15], with zero model feedback.</p>
         <p>Under our strict anti-circularity firewall, models receive solely raw log-intensities [log10(|Shh|² + ε), log10(|Shv_sym|² + ε), log10(|Svv|² + ε)], standardized per channel and per patch to zero mean and unit variance. Derived polarimetric indicators (CPR, DOP, and inter-channel complex phase coherence) are prohibited from primary model inputs (<a href="#fig-2">Fig. 2</a>).</p>
 
         <h3>4.2 Metrics, Statistical Testing, &amp; Compute Environment</h3>
-        <p>Because test patch prevalence is 16.45% and test pixel prevalence is only 0.0527% (4,353 positive pixels out of 8,265,728), accuracy and pixel-level ROC-AUC are strongly skewed toward majority negatives <span class="cite-group"><a href="#ref-17" class="cite-link">[17]</a><a href="#ref-18" class="cite-link">[18]</a></span>. Patch models are ranked on ROC-AUC and PR-AUC (with operating F1 fixed at validation-optimal F1 thresholds), whereas pixel segmentation leads strictly with Pixel PR-AUC, lift over prevalence, Dice, and Intersection-over-Union (IoU), alongside conditional Dice on positive patches. Calibration is assessed with Expected Calibration Error (ECE) <span class="cite-group"><a href="#ref-15" class="cite-link">[15]</a></span> and Brier Skill Score; selective prediction uses Area Under the Risk-Coverage curve (AURC) <span class="cite-group"><a href="#ref-16" class="cite-link">[16]</a></span> and misclassification error-detection AUROC.</p>
+        <p>Given 16.45% test patch prevalence and 0.0527% test pixel prevalence (4,353 positive pixels out of 8,265,728), accuracy and pixel-level ROC-AUC are strongly skewed toward majority negatives <span class="cite-group"><a href="#ref-17" class="cite-link">[17]</a><a href="#ref-18" class="cite-link">[18]</a></span>. Patch models are ranked on ROC-AUC and PR-AUC (with operating F1 fixed at validation-optimal F1 thresholds), whereas pixel segmentation leads strictly with Pixel PR-AUC, lift over prevalence, Dice, and Intersection-over-Union (IoU), alongside conditional Dice on positive patches and de-duplicated stitched test-strip metrics (3,129,344 unique pixels, 1,616 positives, 0.0516% prevalence). Calibration is assessed with Expected Calibration Error (ECE) <span class="cite-group"><a href="#ref-15" class="cite-link">[15]</a></span> and Brier Skill Score; selective prediction uses Area Under the Risk-Coverage curve (AURC) <span class="cite-group"><a href="#ref-16" class="cite-link">[16]</a></span> and misclassification error-detection AUROC.</p>
         <p>Strip-level bootstrap resampling across only 3 test strips yields just 10 unique unordered resamples with replacement, making interval widths uninformative; we therefore retired 3-strip bootstrap CIs from primary hypothesis testing. Statistical comparison relies instead on (a) per-strip metrics across strips 0, 8, and 15, (b) five-fold blocked-strip cross-validation across all 20 strips with guard buffers, and (c) paired sub-block bootstrap across 104 contiguous 256-row sub-blocks within the test set (strictly representing within-test-set sampling variability). Models are considered separable only when the paired bootstrap 95% confidence interval excludes zero. All GPU training and inference timings were executed on a single laptop NVIDIA RTX 3050 (6 GB VRAM) using PyTorch mixed precision.</p>
       </section>
 
@@ -601,7 +589,7 @@
           <li><strong>ResNet-18 Variants (11,177,025 / 10,503,361 parameters):</strong> Standard ResNet-18 <span class="cite-group"><a href="#ref-8" class="cite-link">[8]</a></span> trained either from random initialization (scratch) or initialized from ImageNet-1K weights with early layers frozen and fine-tuned upper stages (pretrained), plus a differential learning-rate sweep (Appendix B).</li>
           <li><strong>In-Domain SimCLR SSL <span class="cite-group"><a href="#ref-11" class="cite-link">[11]</a></span>:</strong> ResNet-18 backbone pre-trained strictly on 11,868 unlabeled Train+Val patches using NT-Xent contrastive loss (35 epochs, temperature 0.2, physics-grounded flips, 90° rotations, crops, and multiplicative speckle noise; zero optical color jitter, zero test leakage) and fine-tuned at 10%, 25%, 50%, and 100% label fractions against all supervised baselines.</li>
           <li><strong>IceUNet (1,084,681 parameters):</strong> Four-level symmetric U-Net <span class="cite-group"><a href="#ref-9" class="cite-link">[9]</a></span> (channels 24 → 48 → 96 → 192; <a href="#fig-3">Fig. 3</a>) with Dropout2d(0.15) placed in bottleneck and upper decoder stages for Monte Carlo dropout uncertainty (T = 20 forward passes) <span class="cite-group"><a href="#ref-13" class="cite-link">[13]</a></span> and a 3-seed deep ensemble <span class="cite-group"><a href="#ref-14" class="cite-link">[14]</a></span>, trained using 0.5 · BCEWithLogits(pos_weight capped at 50) + 0.5 · SoftDiceLoss (AdamW, cosine decay over 25 epochs, early-stopped on validation Pixel PR-AUC). Patch probabilities are aggregated via mean pixel probability for cross-paradigm comparison.</li>
-          <li><strong>Context-Matched Pixel Baselines, Phase Oracle, &amp; Pruning:</strong> To isolate hierarchical representation learning from neighborhood averaging, we train Logistic Regression and HistGBDT/LightGBM-style trees <span class="cite-group"><a href="#ref-19" class="cite-link">[19]</a></span> directly on 8-feature (7×7 local mean/std of HH/HV/VV plus HV/HH and VV/HH log-ratios) and 16-feature (7×7+15×15) per-pixel windows. Separately, a circular 4-channel phase-oracle diagnostic appends complex coherence |HH·VV*|/|HH||VV| across 3 seeds to quantify missing phase information. Finally, we compare unstructured L1 magnitude pruning (50%, 90%) against physically shrunk structured channel pruning (30% at base_ch=17; 50% at base_ch=12) on CUDA inference latency (B=1 and B=64).</li>
+          <li><strong>Context-Matched Pixel Baselines, Phase Oracle, &amp; Pruning:</strong> To isolate hierarchical representation learning from neighborhood averaging, we train Logistic Regression and scikit-learn <code>HistGradientBoostingClassifier</code> trees (HistGBDT; methodologically related to LightGBM <span class="cite-group"><a href="#ref-19" class="cite-link">[19]</a></span>) directly on 8-feature (7×7 local mean/std of HH/HV/VV plus HV/HH and VV/HH log-ratios) and 16-feature (7×7+15×15) per-pixel windows. Separately, a circular 4-channel phase-oracle diagnostic appends complex coherence |HH·VV*|/|HH||VV| across 3 seeds for a fixed 30-epoch budget without early stopping to evaluate missing phase sensitivity. Finally, we compare unstructured L1 magnitude pruning (50%, 90%) against physically shrunk structured channel pruning (30% at base_ch=17; 50% at base_ch=12) on CUDA inference latency (B=1 and B=64).</li>
         </ul>
 
         <figure id="fig-3">
@@ -614,7 +602,7 @@
         <h2>6. Results</h2>
 
         <h3 id="sec-6-1">6.1 Patch Classification</h3>
-        <p>Per-strip test evaluation and five-fold blocked-strip CV show strong spatial heterogeneity across orbital strips and no consistent advantage for deep neural networks over linear classification (<a href="#table-2">Table 2</a>, <a href="#table-3">Table 3</a>). All strong models exceed 0.91 ROC-AUC on Strip 0 while dropping to 0.60–0.66 ROC-AUC on Strip 8, where prevalence falls to 10.29% and transition-band ambiguity exceeds half of patches. Across 5-fold CV over all 20 strips, CustomCNN (0.8124 ± 0.0408 ROC-AUC, 0.4760 ± 0.1093 PR-AUC) is statistically indistinguishable from Logistic Regression (0.8118 ± 0.0460 ROC-AUC, 0.4921 ± 0.1197 PR-AUC), ResNet-18 from scratch (0.7978), and IceUNet patch-mean aggregation (0.7955). Paired bootstrap over 104 test sub-blocks confirms that all pairwise differences among those four models cross zero (<a href="#table-3">Table 3</a>); only ImageNet pretraining is separably worse on within-test-set ROC-AUC, and ResNet_pretrained underperforms consistently across seeds (0.7970 ± 0.0123 3-seed ROC-AUC) while remaining non-separable under full strip CV.</p>
+        <p>Per-strip test evaluation and five-fold blocked-strip CV show strong spatial heterogeneity across orbital strips and no consistent advantage for deep neural networks over linear classification (<a href="#table-2">Table 2</a>, <a href="#table-3">Table 3</a>). All strong models exceed 0.91 ROC-AUC on Strip 0 while dropping to 0.60–0.66 ROC-AUC on Strip 8, where prevalence falls to 10.29% and transition-band ambiguity exceeds half of patches. Across 5-fold CV over all 20 strips, CustomCNN (0.8124 ± 0.0408 ROC-AUC, 0.4760 ± 0.1093 PR-AUC) is statistically indistinguishable from Logistic Regression (0.8118 ± 0.0460 ROC-AUC, 0.4921 ± 0.1197 PR-AUC), ResNet-18 from scratch (0.7978), and IceUNet patch-mean aggregation (0.7955). Paired bootstrap over 104 test sub-blocks indicates that across all listed pairs among those four models, 95% confidence intervals cross zero (<a href="#table-3">Table 3</a>); only ImageNet pretraining is separably worse on within-test-set ROC-AUC, and ResNet_pretrained underperforms consistently across seeds (0.7970 ± 0.0123 3-seed ROC-AUC) while remaining non-separable under full strip CV.</p>
 
         <div class="table-wrap" id="table-2">
           <table>
@@ -665,11 +653,11 @@
         </div>
 
         <h3 id="sec-6-2">6.2 Label Efficiency</h3>
-        <p>Pretraining a ResNet-18 backbone with SAR SimCLR dramatically improves low-label convergence over training a 11,177,025-parameter ResNet-18 from scratch (0.7892 vs 0.5250 ROC-AUC at 10% labels) and outperforms mismatched ImageNet weights (0.6476). Crucially, however, extending the comparison to fair low-capacity baselines demonstrates that SimCLR ResNet does not beat either Logistic Regression (0.8036 ± 0.0135) or CustomCNN (0.8080 ± 0.0197) at any measured label fraction (<a href="#table-4">Table 4</a>, <a href="#fig-4">Fig. 4</a>).</p>
+        <p>Earlier label-efficiency results (which had yielded lower 100% scores of 0.769 for ResNet scratch, 0.716 for ImageNet, and 0.829 for CustomCNN) differed from Table 2 (0.830 / 0.797 / 0.838), reflecting that the legacy script trained for only 3 epochs at batch size 32 with a fixed lr = 1e-4, pos_weight = 4.82, and Val F1 @ 0.5 checkpointing. Re-running every model under the exact main-benchmark recipe (30 epochs, patience 5 on Val ROC-AUC, batch size 16, lr = 1e-3 with ReduceLROnPlateau, pos_weight = 5.09; <a href="#table-4">Table 4</a>, <a href="#fig-4">Fig. 4</a>) reconciles the 100% endpoints (0.8215 ± 0.0046 scratch, 0.7910 ± 0.0084 ImageNet, 0.8344 ± 0.0033 CustomCNN, and 0.8207 Logistic Regression) with Table 2. Under matched optimization, pretraining a 11,177,025-parameter ResNet-18 with SAR SimCLR modestly improves over ResNet-18 from scratch at low label budgets (0.7962 vs 0.7823 ROC-AUC at 10%; 0.8135 vs 0.7906 at 25%) and outperforms mismatched ImageNet weights (0.6953 at 10%). Across all tested fractions (10%–100%), however, SimCLR ResNet does not surpass low-capacity CustomCNN (0.8145 at 10% up to 0.8372 at 50% and 0.8344 at 100%; PR-AUC 0.5441 vs 0.4882 for SSL at 100%) and trails Logistic Regression through 50% labels (0.8036–0.8246).</p>
 
         <div class="table-wrap" id="table-4">
           <table>
-            <caption>Table 4: Multi-seed label-efficiency comparison (test ROC-AUC mean ± SD across seeds 42, 123, 2024).</caption>
+            <caption>Table 4: Multi-seed label-efficiency comparison using the exact main-benchmark recipe (test ROC-AUC mean ± SD across seeds 42, 123, 2024).</caption>
             <thead>
               <tr>
                 <th>Model</th>
@@ -680,46 +668,47 @@
               </tr>
             </thead>
             <tbody>
-          <tr><td>CustomCNN</td><td><strong>0.8080 ± 0.0197</strong></td><td><strong>0.8288 ± 0.0020</strong></td><td><strong>0.8284 ± 0.0083</strong></td><td><strong>0.8289 ± 0.0015</strong></td></tr>
+          <tr><td>CustomCNN</td><td><strong>0.8145 ± 0.0095</strong></td><td><strong>0.8324 ± 0.0038</strong></td><td><strong>0.8372 ± 0.0093</strong></td><td><strong>0.8344 ± 0.0033</strong></td></tr>
           <tr><td>Logistic Regression</td><td>0.8036 ± 0.0135</td><td>0.8190 ± 0.0011</td><td>0.8246 ± 0.0018</td><td>0.8207 ± 0.0000</td></tr>
-          <tr><td>ResNet-18 (SimCLR SSL)</td><td>0.7892 ± 0.0094</td><td>0.8012 ± 0.0136</td><td>0.8057 ± 0.0059</td><td>0.8093 ± 0.0022</td></tr>
-          <tr><td>ResNet-18 (scratch)</td><td>0.5250 ± 0.0132</td><td>0.5652 ± 0.0352</td><td>0.7249 ± 0.0254</td><td>0.7690 ± 0.0084</td></tr>
-          <tr><td>ResNet-18 (ImageNet)</td><td>0.6476 ± 0.0271</td><td>0.6623 ± 0.0180</td><td>0.6985 ± 0.0173</td><td>0.7156 ± 0.0204</td></tr>
+          <tr><td>ResNet-18 (SimCLR SSL)</td><td>0.7962 ± 0.0166</td><td>0.8135 ± 0.0090</td><td>0.8174 ± 0.0066</td><td>0.8255 ± 0.0025</td></tr>
+          <tr><td>ResNet-18 (scratch)</td><td>0.7823 ± 0.0192</td><td>0.7906 ± 0.0171</td><td>0.8088 ± 0.0096</td><td>0.8215 ± 0.0046</td></tr>
+          <tr><td>ResNet-18 (ImageNet)</td><td>0.6953 ± 0.0591</td><td>0.7698 ± 0.0063</td><td>0.7709 ± 0.0095</td><td>0.7910 ± 0.0084</td></tr>
             </tbody>
           </table>
         </div>
 
         <figure id="fig-4">
           <img src="figures/label_efficiency_curve.png" alt="Line chart comparing ROC-AUC across 10% to 100% training label fractions" />
-          <figcaption><strong>Figure 4:</strong> Patch classification ROC-AUC across 10%–100% training fractions. SimCLR SSL rescues ResNet-18 optimization at small sample sizes, yet remains below CustomCNN and Logistic Regression across the full regime.</figcaption>
+          <figcaption><strong>Figure 4:</strong> Patch classification ROC-AUC across 10%–100% training fractions under the identical main-benchmark recipe. With matched optimization, ResNet-18 from scratch closes much of the earlier gap, and SimCLR SSL remains below CustomCNN across the entire regime.</figcaption>
         </figure>
 
         <h3 id="sec-6-3">6.3 Pixel Localization &amp; Context-Matched Baselines</h3>
-        <p>Evaluating 8,265,728 test pixels (positive prevalence 0.0527%, 4,353 positive pixels), context-free 1×1 features offer near-random precision: HV/HH ratio and per-pixel Logistic Regression achieve 0.0011 (2.2× lift) and 0.0012 PR-AUC (2.3× lift), respectively (<a href="#table-5">Table 5</a>). Expanding features to local 7×7 and 7×7+15×15 spatial windows boosts tabular localization sharply: context-matched 7×7+15×15 HistGBDT achieves 0.0077 PR-AUC (14.6× lift, 0.0229 Dice), recovering <strong>82.6%</strong> of single-seed IceUNet PR-AUC (0.0093 ± 0.0003) and <strong>69.8%</strong> of the 3-seed IceUNet ensemble (0.0110, 20.9× lift; <a href="#fig-5">Fig. 5</a>). IceUNet adds a genuine but modest margin over local window statistics, reaching 0.0334 pooled Dice (0.0539 conditional Dice within positive patches) when ensembled across three seeds.</p>
+        <p>Evaluating 8,265,728 patch-level test pixels (positive prevalence 0.0527%, 4,353 positive pixels), context-free 1×1 features offer near-random precision: HV/HH ratio and per-pixel Logistic Regression achieve 0.0011 (2.2× lift) and 0.0012 PR-AUC (2.3× lift), respectively (<a href="#table-5">Table 5</a>). Expanding features to local 7×7 and 7×7+15×15 spatial windows boosts tabular localization sharply: context-matched 7×7+15×15 HistGBDT achieves 0.0077 PR-AUC (14.6× lift, 0.0229 Dice), recovering <strong>82.6%</strong> of single-seed IceUNet PR-AUC (0.0093 ± 0.0003) and <strong>69.8%</strong> of the 3-seed IceUNet ensemble (0.0110, 20.9× lift; <a href="#fig-5">Fig. 5</a>). On overlapping-patch evaluation, the 3-seed IceUNet ensemble achieves a higher point estimate (HistGBDT is a single run, not tested) reaching 0.0334 pooled Dice (0.0539 conditional Dice within positive patches). De-duplicating overlapping stride-32 test patches onto stitched strips (3,129,344 unique pixels, 1,616 positives, 0.0516% prevalence, 2.64× overlap factor; <a href="#table-5">Table 5</a>) produces consistent ordering: HistGBDT 7×7+15×15 attains 0.0081 PR-AUC (15.7× lift, 0.0244 Dice), recovering <strong>80.6%</strong> of single-seed IceUNet (0.0100 ± 0.0003) and <strong>68.9%</strong> of the stitched 3-seed ensemble (0.0117, 22.7× lift, 0.0337 Dice).</p>
 
         <div class="table-wrap" id="table-5">
           <table>
-            <caption>Table 5: Pixel-level test localization metrics over 8,265,728 test pixels (prevalence 0.0527%).</caption>
+            <caption>Table 5: Pixel-level test localization metrics over flattened patch pixels (8,265,728 px, 0.0527% prev.) and de-duplicated stitched strips (3,129,344 unique px, 0.0516% prev.).</caption>
             <thead>
               <tr>
                 <th>Model</th>
-                <th>Context</th>
-                <th>Pixel PR-AUC</th>
-                <th>Lift vs. Prev.</th>
-                <th>Dice (Val Th)</th>
-                <th>Cond. Dice</th>
-                <th>IoU (Val Th)</th>
+                <th>Ctx</th>
+                <th>Patch PR-AUC</th>
+                <th>Patch Lift</th>
+                <th>Patch Dice (Cond.)</th>
+                <th>Dedup PR-AUC</th>
+                <th>Dedup Lift</th>
+                <th>Dedup Dice / IoU</th>
               </tr>
             </thead>
             <tbody>
-          <tr><td>HV/HH Ratio (context-free)</td><td>1×1</td><td>0.0011</td><td>2.2×</td><td>0.0036</td><td>—</td><td>0.0018</td></tr>
-          <tr><td>Pixel Logistic Regression</td><td>1×1</td><td>0.0012</td><td>2.3×</td><td>0.0016</td><td>—</td><td>0.0008</td></tr>
-          <tr><td>Context Pixel LogReg (7x7)</td><td>7x7</td><td>0.0058</td><td>11.0×</td><td>0.0177</td><td>—</td><td>0.0089</td></tr>
-          <tr><td>Context Pixel HistGBDT (7x7)</td><td>7x7</td><td>0.0072</td><td>13.7×</td><td>0.0215</td><td>—</td><td>0.0109</td></tr>
-          <tr><td>Context Pixel LogReg (7x7+15x15)</td><td>7x7+15x15</td><td>0.0067</td><td>12.7×</td><td>0.0189</td><td>—</td><td>0.0096</td></tr>
-          <tr><td>Context Pixel HistGBDT (7x7+15x15)</td><td>7x7+15x15</td><td>0.0077</td><td>14.6×</td><td>0.0229</td><td>—</td><td>0.0116</td></tr>
-          <tr><td>IceUNet (3-seed mean)</td><td>64×64</td><td>0.0093 ± 0.0003</td><td>17.6×</td><td>0.0266</td><td>0.0377–0.0519</td><td>0.0135</td></tr>
-          <tr><td>IceUNet (3-seed ensemble)</td><td>64×64</td><td><strong>0.0110</strong></td><td><strong>20.9×</strong></td><td><strong>0.0334</strong></td><td><strong>0.0539</strong></td><td><strong>0.0170</strong></td></tr>
+          <tr><td>HV/HH Ratio (context-free)</td><td>1×1</td><td>0.0011</td><td>2.2×</td><td>0.0036</td><td>0.0011</td><td>2.2×</td><td>0.0037 / 0.0019</td></tr>
+          <tr><td>Pixel Logistic Regression</td><td>1×1</td><td>0.0012</td><td>2.3×</td><td>0.0016</td><td>0.0012</td><td>2.3×</td><td>0.0011 / 0.0005</td></tr>
+          <tr><td>Context Pixel LogReg (7x7)</td><td>7x7</td><td>0.0058</td><td>11.0×</td><td>0.0177</td><td>0.0060</td><td>11.6×</td><td>0.0186 / 0.0094</td></tr>
+          <tr><td>Context Pixel HistGBDT (7x7)</td><td>7x7</td><td>0.0072</td><td>13.7×</td><td>0.0215</td><td>0.0076</td><td>14.6×</td><td>0.0237 / 0.0120</td></tr>
+          <tr><td>Context Pixel LogReg (7x7+15x15)</td><td>7x7+15x15</td><td>0.0067</td><td>12.7×</td><td>0.0189</td><td>0.0068</td><td>13.2×</td><td>0.0204 / 0.0103</td></tr>
+          <tr><td>Context Pixel HistGBDT (7x7+15x15)</td><td>7x7+15x15</td><td>0.0077</td><td>14.6×</td><td>0.0229</td><td>0.0081</td><td>15.7×</td><td>0.0244 / 0.0123</td></tr>
+          <tr><td>IceUNet (3-seed mean)</td><td>64×64</td><td>0.0093 ± 0.0003</td><td>17.6×</td><td>0.0266 (0.0377–0.0519)</td><td>0.0100 ± 0.0003</td><td>19.4×</td><td>0.0288 / 0.0146</td></tr>
+          <tr><td>IceUNet (3-seed ensemble)</td><td>64×64</td><td><strong>0.0110</strong></td><td><strong>20.9×</strong></td><td><strong>0.0334</strong> (0.0539)</td><td><strong>0.0117</strong></td><td><strong>22.7×</strong></td><td><strong>0.0337</strong> / 0.0171</td></tr>
             </tbody>
           </table>
         </div>
@@ -730,11 +719,11 @@
         </figure>
 
         <h3 id="sec-6-4">6.4 Circular Phase-Oracle Diagnostic</h3>
-        <p>To measure how much localization precision is lost strictly by excluding inter-channel complex phase coherence under the anti-circularity firewall, we evaluate a circular 4-channel control appending |HH·VV*| across seeds 42, 123, and 2024 under deterministic cuDNN execution (<a href="#table-6">Table 6</a>). Providing partial coherence raises mean Pixel PR-AUC by +17.9% from 0.0097 ± 0.0003 (18.4× ± 0.6× lift) to 0.0114 ± 0.0011 (21.7× ± 2.1× lift), while Dice increases only slightly from 0.0283 ± 0.0026 to 0.0330 ± 0.0044. This diagnostic confirms both that missing cross-channel phase coherence limits ranking and that extreme class sparsity, per-patch normalization, and full complex Stokes ratios keep binary mask overlap near ~0.03 even under circular supervision.</p>
+        <p>Under identical deterministic settings (<code>cudnn.deterministic = True</code>), repeating 3-ch seed 42 twice reproduces exact test scores (0.0094 PR-AUC, 0.0281 Dice; abs diff 0.0000). Reconciling an earlier discrepancy between reported runs and stdout logs, non-deterministic early-stopping trajectories without <code>cudnn.deterministic</code> produced divergent checkpoints across duplicate runs (4-ch seed 42 printed 0.0156 PR-AUC / 0.0365 Dice in run 1 vs 0.0115 / 0.0345 saved in run 2, a 0.0041 PR-AUC spread; 3-ch seed 123 printed 0.0092 vs 0.0096). Re-running under a fixed 30-epoch budget without early stopping across seeds 42, 123, and 2024 (<a href="#table-6">Table 6</a>, <a href="#fig-6">Fig. 6</a>) yields 0.0078 ± 0.0001 PR-AUC (0.0298 ± 0.0014 Dice) for 3-ch intensity versus 0.0114 ± 0.0004 PR-AUC (0.0380 ± 0.0029 Dice) for 4-ch circular phase oracle—a paired gain of ΔPR-AUC = +0.0037 ± 0.0003 and ΔDice = +0.0082 ± 0.0030 (late-epoch 26–30 PR-AUC SD 0.0001–0.0002). Overall, this remains an <strong>inconclusive diagnostic whose gain sits within historical run-to-run variance</strong> (0.0041 non-deterministic single-seed spread; 4-ch 0.0114 also remains near the intensity-only 3-seed IceUNet ensemble at 0.0110).</p>
 
         <div class="table-wrap" id="table-6">
           <table>
-            <caption>Table 6: Deterministic three-seed circular Phase-Oracle diagnostic (diagnostic of the information ceiling, not a deployable model).</caption>
+            <caption>Table 6: Fixed 30-epoch deterministic Phase-Oracle diagnostic without early stopping (circular diagnostic, inconclusive gain within run-to-run variance).</caption>
             <thead>
               <tr>
                 <th>Diagnostic Configuration</th>
@@ -746,20 +735,25 @@
               </tr>
             </thead>
             <tbody>
-          <tr><td>3-ch Intensity Control</td><td>42</td><td>0.0094</td><td>17.8×</td><td>0.0281</td><td>0.0143</td></tr>
-          <tr><td>3-ch Intensity Control</td><td>123</td><td>0.0096</td><td>18.2×</td><td>0.0252</td><td>0.0128</td></tr>
-          <tr><td>3-ch Intensity Control</td><td>2024</td><td>0.0102</td><td>19.3×</td><td>0.0317</td><td>0.0161</td></tr>
-          <tr class="summary-row"><td><strong>3-ch Control (Mean ± SD)</strong></td><td>All</td><td><strong>0.0097 ± 0.0003</strong></td><td><strong>18.4× ± 0.6×</strong></td><td><strong>0.0283 ± 0.0026</strong></td><td><strong>0.0144 ± 0.0014</strong></td></tr>
-          <tr><td>4-ch Phase Oracle (circular)</td><td>42</td><td>0.0115</td><td>21.9×</td><td>0.0345</td><td>0.0176</td></tr>
-          <tr><td>4-ch Phase Oracle (circular)</td><td>123</td><td>0.0100</td><td>19.0×</td><td>0.0270</td><td>0.0137</td></tr>
-          <tr><td>4-ch Phase Oracle (circular)</td><td>2024</td><td>0.0128</td><td>24.3×</td><td>0.0375</td><td>0.0191</td></tr>
-          <tr class="summary-row"><td><strong>4-ch Phase Oracle (Mean ± SD)</strong></td><td>All</td><td><strong>0.0114 ± 0.0011</strong></td><td><strong>21.7× ± 2.1×</strong></td><td><strong>0.0330 ± 0.0044</strong></td><td><strong>0.0168 ± 0.0023</strong></td></tr>
+          <tr><td>3-ch Intensity Control</td><td>42</td><td>0.0077</td><td>14.7×</td><td>0.0290</td><td>0.0147</td></tr>
+          <tr><td>3-ch Intensity Control</td><td>123</td><td>0.0079</td><td>15.0×</td><td>0.0285</td><td>0.0145</td></tr>
+          <tr><td>3-ch Intensity Control</td><td>2024</td><td>0.0077</td><td>14.6×</td><td>0.0318</td><td>0.0161</td></tr>
+          <tr class="summary-row"><td><strong>3-ch Control (Mean ± SD)</strong></td><td>All</td><td><strong>0.0078 ± 0.0001</strong></td><td><strong>14.7× ± 0.2×</strong></td><td><strong>0.0298 ± 0.0014</strong></td><td><strong>0.0151 ± 0.0007</strong></td></tr>
+          <tr><td>4-ch Phase Oracle (circular)</td><td>42</td><td>0.0110</td><td>20.9×</td><td>0.0340</td><td>0.0173</td></tr>
+          <tr><td>4-ch Phase Oracle (circular)</td><td>123</td><td>0.0120</td><td>22.7×</td><td>0.0407</td><td>0.0208</td></tr>
+          <tr><td>4-ch Phase Oracle (circular)</td><td>2024</td><td>0.0113</td><td>21.5×</td><td>0.0393</td><td>0.0200</td></tr>
+          <tr class="summary-row"><td><strong>4-ch Phase Oracle (Mean ± SD)</strong></td><td>All</td><td><strong>0.0114 ± 0.0004</strong></td><td><strong>21.7× ± 0.8×</strong></td><td><strong>0.0380 ± 0.0029</strong></td><td><strong>0.0194 ± 0.0015</strong></td></tr>
             </tbody>
           </table>
         </div>
 
+        <figure id="fig-6">
+          <img src="figures/phase_oracle_curves.png" alt="Training loss, validation PR-AUC, test PR-AUC, and test Dice curves over 30 fixed epochs for 3-channel intensity vs 4-channel phase oracle" />
+          <figcaption><strong>Figure 6:</strong> Fixed 30-epoch learning curves (mean ± 1 SD across deterministic seeds 42, 123, 2024) for 3-channel intensity control versus 4-channel circular phase oracle. The paired difference remains within historical early-stopping run-to-run variance.</figcaption>
+        </figure>
+
         <h3 id="sec-6-5">6.5 Uncertainty &amp; Selective Prediction</h3>
-        <p>Both Monte Carlo dropout (0.04307 ECE) and Deep Ensemble averaging (0.04794 ECE) produce low overall ECE dominated by background negatives, but exhibit strongly negative Brier Skill Scores (-13.07 MC / -14.64 Ensemble) because the capped loss weight (pos_weight = 50) + SoftDice loss inflates probabilities across positive boundaries (0.2656–0.2886 mean predicted p on true positives). Consequently, MC entropy tracks predicted confidence near p = 0.5 rather than true boundary ambiguity, peaking inside ground-truth positives (0.51350) ahead of 1–2 pixel boundary rings (0.46635) and background (0.14280; <a href="#table-7">Table 7</a>).</p>
+        <p>Both Monte Carlo dropout (0.04307 ECE) and Deep Ensemble averaging (0.04794 ECE) produce low overall ECE dominated by background negatives, alongside strongly negative Brier Skill Scores (-13.07 MC / -14.64 Ensemble). This pattern is consistent with pervasive probability inflation across negative background pixels: background mean predicted probability reaches 0.0426 versus a 0.0005 test prevalence (approximately 80.9× inflation on negatives, while positives average 0.2656–0.2886), yielding Brier MSE far above a constant base-rate forecaster. Consequently, MC entropy tracks probability magnitude rather than boundary ambiguity, peaking inside ground-truth positives (0.51350) ahead of 1–2 pixel boundary rings (0.46635) and background (0.14280; <a href="#table-7">Table 7</a>).</p>
 
         <div class="table-wrap" id="table-7">
           <table>
@@ -781,11 +775,11 @@
           </table>
         </div>
 
-        <p>Evaluating selective abstention strictly on a single unified 3-seed ensemble mean predictor (<a href="#table-8">Table 8</a>, <a href="#fig-6">Fig. 6</a>) exposes a decisive failure mode. Because extreme positives tend to occur on noisy anomalous patches with elevated predicted dispersion, error-detection AUROC exceeds Random (0.5240) for |p − 0.5| (0.8310), MC Entropy (0.8282), and Ensemble Variance (0.7879) simply by flagging ambiguous non-background examples—yet thresholding uncertainty to 50% coverage strips out true positive patches and lowers retained Patch ROC-AUC from 0.8456 down to 0.7759 (Ensemble Variance), 0.7616 (MC Entropy), and 0.7416 (|p − 0.5|), well below Random rejection (0.8491). Overall risk-coverage ranking favors plain distance from 0.5 (AURC 0.1084); epistemic uncertainty adds no usable selective rejection value.</p>
+        <p>Evaluating selective abstention strictly on a single unified 3-seed ensemble mean predictor (<a href="#table-8">Table 8</a>, <a href="#fig-7">Fig. 7</a>) shows a clear failure mode. Elevated predicted dispersion coincides with sparse anomalous patches; error-detection AUROC exceeds Random (0.5240) for |p − 0.5| (0.8310), MC Entropy (0.8282), and Ensemble Variance (0.7879) merely by flagging high-activity patches—yet thresholding uncertainty to 50% coverage strips out true positive patches and lowers retained Patch ROC-AUC from 0.8456 down to 0.7759 (Ensemble Variance), 0.7616 (MC Entropy), and 0.7416 (|p − 0.5|), well below Random rejection (0.8491). Overall risk-coverage ranking favors plain distance from 0.5 (AURC 0.1084); epistemic uncertainty adds no usable selective rejection value.</p>
 
         <div class="table-wrap" id="table-8">
           <table>
-            <caption>Table 8: Selective prediction on the unified 3-seed IceUNet ensemble predictor (patch validation threshold 0.8456 full-coverage ROC-AUC).</caption>
+            <caption>Table 8: Selective prediction on the unified 3-seed IceUNet ensemble predictor (validation patch threshold 0.06; 0.8456 full-coverage Patch ROC-AUC; see footnote on 0.0000 degenerate pixel entries).</caption>
             <thead>
               <tr>
                 <th>Rejection Score</th>
@@ -797,21 +791,21 @@
               </tr>
             </thead>
             <tbody>
-          <tr><td>|p - 0.5|</td><td><strong>0.1084</strong></td><td><strong>0.8310</strong></td><td>0.8456</td><td>0.7416</td><td>0.0000</td></tr>
-          <tr><td>MC Entropy</td><td>0.1096</td><td>0.8282</td><td>0.8456</td><td>0.7616</td><td>0.0000</td></tr>
+          <tr><td>|p - 0.5|</td><td><strong>0.1084</strong></td><td><strong>0.8310</strong></td><td>0.8456</td><td>0.7416</td><td>0.0000<sup><a href="#fn-2" id="fnref-2" class="fn-ref">[n2]</a></sup></td></tr>
+          <tr><td>MC Entropy</td><td>0.1096</td><td>0.8282</td><td>0.8456</td><td>0.7616</td><td>0.0000<sup><a href="#fn-2" id="fnref-2" class="fn-ref">[n2]</a></sup></td></tr>
           <tr><td>Ensemble Variance</td><td>0.1259</td><td>0.7879</td><td>0.8456</td><td>0.7759</td><td>0.0114</td></tr>
           <tr><td>Random</td><td>0.1917</td><td>0.5240</td><td>0.8456</td><td>0.8491</td><td>0.0108</td></tr>
             </tbody>
           </table>
         </div>
 
-        <figure id="fig-6">
+        <figure id="fig-7">
           <img src="figures/selective_redone.png" alt="Selective prediction curves showing retained patch ROC-AUC and pixel PR-AUC from 100% down to 50% coverage" />
-          <figcaption><strong>Figure 6:</strong> Selective prediction evaluation on the unified 3-seed ensemble mean predictor across 100%–50% coverage bands. Rejecting high-uncertainty patches systematically discards anomalous targets and degrades retained Patch ROC-AUC relative to random subsampling.</figcaption>
+          <figcaption><strong>Figure 7:</strong> Selective prediction evaluation on the unified 3-seed ensemble mean predictor across 100%–50% coverage bands. Rejecting high-uncertainty patches systematically discards anomalous targets and degrades retained Patch ROC-AUC relative to random subsampling.</figcaption>
         </figure>
 
         <h3 id="sec-6-6">6.6 Pruning &amp; Latency</h3>
-        <p>Unstructured L1 magnitude pruning reduces stored non-zero weights by up to 90% (110,521 vs 1,084,681 base parameters) without yielding CUDA runtime speedups because dense cuDNN convolutions still execute full tensor GEMMs (10.933–10.939 ms vs 10.860 ms at B=64; <a href="#table-9">Table 9</a>). Real GPU speedup occurs exclusively under physical channel slimming (50% structured pruning at base_ch=12, 271,909 parameters) at batched throughput (B=64), where repeated median-latency benchmarks measure a <strong>1.32×–2.03× speedup range</strong> (12.939 → 9.808 ms in standalone structured runs; 10.860 → 5.359 ms in unified evaluation). By contrast, single-patch latency (B=1) shows only 1.09× difference (2.244 → 2.058 ms) due to fixed kernel launch overhead, and 30% structured pruning achieves no speedup (11.441 ms). Apparent single-seed Patch ROC-AUC fluctuations across pruned networks (0.8099–0.8474) lie well within training seed noise.</p>
+        <p>Unstructured L1 magnitude pruning reduces stored non-zero weights by up to 90% (110,521 vs 1,084,681 base parameters) without yielding CUDA runtime speedups, consistent with dense cuDNN convolutions still executing full tensor GEMMs (10.933–10.939 ms vs 10.860 ms at B=64; <a href="#table-9">Table 9</a>). Real GPU speedup occurs exclusively under physical channel slimming (50% structured pruning at base_ch=12, 271,909 parameters) at batched throughput (B=64), where repeated median-latency benchmarks measure a <strong>1.24×–2.03× speedup range</strong> (12.939 → 9.808 ms in standalone structured runs; 10.860 → 5.359 ms in unified evaluation; 11.179 → 9.035 ms = 1.24× in duplicate task timing). By contrast, single-patch latency (B=1) shows 1.09× difference (2.244 → 2.058 ms), consistent with fixed kernel launch overhead dominating single-sample inference, and 30% structured pruning achieves no speedup (11.441 ms). Moreover, repeated pruning evaluation runs differed by up to 0.02 AUC (0.8309 vs 0.8099, difference 0.0210), placing single-seed AUC variations across pruned configurations (0.8099–0.8474) within seed and execution noise.</p>
 
         <div class="table-wrap" id="table-9">
           <table>
@@ -837,28 +831,28 @@
         </div>
 
         <h3 id="sec-6-7">6.7 Georeferencing &amp; SRI Overlay</h3>
-        <p>Raw GDAL TPS warps suffer numerical ill-conditioning across the 319,812×116 slant-range raster. Normalizing strip coordinates (row/H, col/W) before fitting a thin-plate-spline interpolator into Moon South Polar Stereographic meters (R = 1,737,400 m) resolves interior hold-out interpolation to a max error of 281.7249 m across 5 evenly spaced interior GCPs (0.000000 m in-fit). Across rigorous 10-fold cross-validation holding out 10% of all 676 GCPs per fold, median residual is <strong>307.38 m</strong> and mean residual is <strong>367.98 m</strong>, rising to a 2,377.70 m (~2.4 km) tail strictly on extreme strip-boundary extrapolation folds. Overlaid onto the official 25 m/px ISRO SRI HH product (<a href="#fig-7">Fig. 7</a>), 92.79% of warped valid test pixels (61,857 of 66,664) fall inside positive finite SRI cells, with 993.8 m median lateral swath-centerline offset (2382.0 m mean, 6023.7 m 90th percentile).</p>
+        <p>Overlaid against the official 25 m/px ISRO SRI HH product (<a href="#fig-8">Fig. 8</a>), 92.79% of TPS-warped valid test pixels (61,857 of 66,664) fall inside positive finite SRI cells, with a headline <strong>test-strip SRI overlay centerline offset of 993.8 m median</strong> (2382.0 m mean, 6023.7 m 90th percentile) resulting largely from extrapolating across non-test strips between strips 0, 8, and 15. To measure pixel registration directly in metres, 2D normalized cross-correlation (NCC) between TPS-warped full active SLI HH amplitude and the 25 m/px SRI HH image (360,790 overlapping cells; full active-swath centerline offset 194.0 m median, 743.0 m mean, 1142.3 m p90) measures <strong>0.0 m global pixel shift</strong> (peak NCC 0.7443), with regional along-track third shifts of 347.3 m (North third; Δy = 300.0 m, Δx = 175.0 m), 0.0 m (Mid third), and 0.0 m (South third). Separately, internal normalized thin-plate-spline (TPS) coordinate stability—resolving raw GDAL TPS 2,757:1 ill-conditioning over normalized (row/H, col/W) coordinates into Moon South Polar Stereographic metres (R = 1,737,400 m)—yields a <strong>GCP interpolation residual only</strong> of 281.7249 m max across 5 interior GCPs and <strong>307.38 m median</strong> (367.98 m mean, 2,377.70 m / ~2.4 km strip-boundary max) in 10-fold hold-out cross-validation across all 676 GCPs.</p>
 
-        <figure id="fig-7">
+        <figure id="fig-8">
           <img src="figures/georef_sri_overlay.png" alt="Warped IceUNet predictions overlaid onto official 25 m/px Chandrayaan-2 SRI polar stereographic backscatter" />
-          <figcaption><strong>Figure 7:</strong> TPS-warped IceUNet test-strip probability mosaic overlaid on the official 25 m/px ISRO Moon Polar Stereographic SRI HH image (92.79% footprint overlap; 993.8 m median centerline offset).</figcaption>
+          <figcaption><strong>Figure 8:</strong> TPS-warped IceUNet test-strip probability mosaic overlaid on the official 25 m/px ISRO Moon Polar Stereographic SRI HH image (92.79% test-strip overlap; 993.8 m median test-strip SRI overlay offset; 0.0 m global / 347.3 m max local 2D NCC pixel shift; 307.38 m 10-fold GCP interpolation residual only).</figcaption>
         </figure>
       </section>
 
       <section id="sec-7">
         <h2>7. Analysis &amp; Discussion</h2>
-        <h3>7.1 Why Deep Learning Ties Logistic Regression: Information Ceiling vs. Context</h3>
-        <p>Two converging lines of evidence explain why deep convolutional classifiers fail to separate from regularized Logistic Regression on patch prediction (<a href="#table-2">Table 2</a>) while U-Net recovers only ~0.03 Dice (<a href="#table-5">Table 5</a>). First, because labels depend on nonlinear complex ratios (CPR and DOP) computed from relative phases between HH, HV, and VV before per-patch z-scoring removes absolute radar cross-section, the raw 3-channel intensity patch suffers a hard physical information bottleneck: spatially pooled cross-pol/co-pol channel statistics already capture most of the linear-separable global variance available without complex coherence. Consistent with this, 7x7+15x15 HistGBDT recovers 82.6% of IceUNet PR-AUC purely from neighborhood means, ratios, and standard deviations. Second, the deterministic 3-seed Phase Oracle (<a href="#table-6">Table 6</a>) confirms both halves of this hypothesis: restoring cross-channel coherence magnitude |HH·VV*| boosts Pixel PR-AUC by +17.9% (0.0097 → 0.0114), yet Dice still plateaus at 0.0330 because 0.0527% positive pixel sparsity and per-patch z-score rescaling destroy sharp pixel boundary separability.</p>
+        <h3>7.1 Why Deep Learning Ties Logistic Regression: Feature Parity vs. Phase Variance</h3>
+        <p>Empirical results clarify why deep convolutional classifiers fail to separate from regularized Logistic Regression on patch prediction (<a href="#table-2">Table 2</a>) while U-Net reaches ~0.03 Dice (<a href="#table-5">Table 5</a>). First, proxy labels depend on multilooked polarimetric ratios (CPR and DOP) derived from complex covariances prior to per-patch z-scoring, so spatially pooled cross-pol/co-pol channel statistics already capture most linear-separable global variance available from raw intensity triplets. Consistent with this observation, 7x7+15x15 HistGBDT recovers 82.6% of single-seed IceUNet PR-AUC on flattened patch pixels (80.6% when de-duplicated) purely from local neighborhood descriptors. Second, our fixed 30-epoch 3-seed Phase Oracle (<a href="#table-6">Table 6</a>, <a href="#fig-6">Fig. 6</a>) must be treated as an <strong>inconclusive diagnostic; its gain falls within historical run-to-run variance</strong> (+0.0037 PR-AUC vs 0.0041 single-seed replay spread, and 4-ch single-seed 0.0114 does not exceed the 3-ch 3-seed IceUNet ensemble 0.0110), leaving severe 0.0527% sparsity and intensity normalization as open operational bottlenecks rather than a proven phase-only ceiling.</p>
 
-        <h3>7.2 Transition-Band Ambiguity Drives False Positives</h3>
-        <p>Defining patch positivity at ≥5 anomalous pixels leaves a dense "transition/ambiguity band" of patches containing 1–4 positive pixels assigned y = 0: this band comprises 32.99% of Train patches (3,242/9,828), 39.71% of Val (810/2,040), and 39.94% of Test patches (806/2,018; 47.81% of Test negatives). Inspecting test predictions from CustomCNN (seed 42; 79.34% rule agreement) reveals that <strong>80.91%</strong> (250 of 309) of all false positives lie inside these 1–4 pixel sub-threshold transition patches, while only 59 occur on clean zero-pixel negatives. Excluding the 806 transition patches yields an unambiguous subset where 3-seed CustomCNN jumps from 0.8379 to 0.9102 ROC-AUC (0.5484 → 0.8177 PR-AUC), proving apparent classifier "errors" overwhelmingly reflect continuous threshold boundary transitions rather than gross false alarms.</p>
+        <h3>7.2 Transition-Band Ambiguity Coincides With False Positives</h3>
+        <p>Defining patch positivity at ≥5 anomalous pixels leaves a dense "transition/ambiguity band" of patches containing 1–4 positive pixels assigned y = 0: this band comprises 32.99% of Train patches (3,242/9,828), 39.71% of Val (810/2,040), and 39.94% of Test patches (806/2,018; 47.81% of Test negatives). Inspecting test predictions from CustomCNN (seed 42; 79.34% rule agreement) reveals that <strong>80.91%</strong> (250 of 309) of all false positives lie inside these 1–4 pixel sub-threshold transition patches, while only 59 occur on clean zero-pixel negatives. Excluding the 806 transition patches yields an unambiguous subset where 3-seed CustomCNN rises from 0.8379 to 0.9102 ROC-AUC (0.5484 → 0.8177 PR-AUC), consistent with apparent classifier errors reflecting continuous threshold boundary transitions rather than gross false alarms.</p>
 
         <h3>7.3 Grad-CAM &amp; Disagreement Case Studies</h3>
-        <p>Illustrative Grad-CAM attributions on CustomCNN disagreement cases (<a href="#table-10">Table 10</a>, <a href="#fig-8">Fig. 8</a>) show high activation focused on compact high-intensity HV speckles within sub-threshold 4-pixel patches such as Patch #159 (predicted p = 0.7500) while missing marginal 5-pixel positive patches near low contrast background. These visualizations provide hypothesis-generating sanity checks only and do not establish physical radar scattering mechanisms.</p>
+        <p>Illustrative Grad-CAM attributions on CustomCNN disagreement cases (<a href="#table-10">Table 10</a>, <a href="#fig-9">Fig. 9</a>) show high activation focused on compact high-intensity HV speckles within sub-threshold 4-pixel patches such as Patch #159 (predicted p = 0.7500) while missing marginal 5-pixel positive patches near low contrast background. These visualizations provide hypothesis-generating sanity checks only and do not establish physical radar scattering mechanisms.</p>
 
-        <figure id="fig-8">
+        <figure id="fig-9">
           <img src="figures/disagreement_case_1.png" alt="Disagreement case study comparing HH, HV, VV channels and Conv3 Grad-CAM for Patch 159 with 4 positive pixels" />
-          <figcaption><strong>Figure 8:</strong> Illustrative false-positive disagreement case (Patch #159, predicted probability 0.750, sub-threshold 4 positive pixels vs ≥5 threshold). Bright localized backscatter clusters in HV/VV trigger detection despite falling one pixel below the patch cutoff.</figcaption>
+          <figcaption><strong>Figure 9:</strong> Illustrative false-positive disagreement case (Patch #159, predicted probability 0.750, sub-threshold 4 positive pixels vs ≥5 threshold). Bright localized backscatter clusters in HV/VV trigger detection despite falling one pixel below the patch cutoff.</figcaption>
         </figure>
 
         <div class="table-wrap" id="table-10">
@@ -898,17 +892,17 @@
           <div class="callout-title">Key Validity Boundaries</div>
           <ul>
             <li><strong>Single-scene evaluation &amp; 3 test strips:</strong> All training, validation, and testing derive from one Chandrayaan-2 strip (ch2_sar_ncxl_20260308t062017233); strip-held-out evaluation across just 3 test strips ([0, 8, 15]) tests intra-orbit strip generalization rather than multi-orbit cross-scene generalization.</li>
-            <li><strong>Proxy labels do not confirm physical water ice:</strong> Labels represent polarimetric radar anomalies (CPR &gt; 1.0 &amp; DOP &lt; 0.13) that overlap with blocky ejecta and crater-wall dihedral scattering <span class="cite-group"><a href="#ref-2" class="cite-link">[2]</a></span>; no LOLA DEM slope filter or PSR optical overlap mask was applied.</li>
+            <li><strong>Proxy labels do not confirm physical water ice:</strong> Labels represent polarimetric radar anomalies (CPR &gt; 1.0 &amp; DOP &lt; 0.13) that overlap with surface/subsurface regolith roughness, slopes, and buried rock inclusions <span class="cite-group"><a href="#ref-2" class="cite-link">[2]</a><a href="#ref-3" class="cite-link">[3]</a></span>; no LOLA DEM slope filter or PSR optical overlap mask was applied.</li>
             <li><strong>Extreme pixel anisotropy:</strong> Source SLI spacing (0.505 m azimuth × 9.593 m range; 19.0× aspect ratio) means convolutional square 3×3 kernels observe ~19× finer physical distance along-track than across-track before TPS stereographic projection.</li>
-            <li><strong>Phase-oracle early-stopping instability:</strong> An earlier non-deterministic 1-seed phase-oracle run produced divergent early-stopping trajectories (epoch 7 yielding 0.0133 PR-AUC / 0.0348 Dice vs epoch 15 reaching 0.1753 PR-AUC / 0.2286 Dice); even after fixing deterministic seeds (Table 6), high seed variance makes exact oracle gain magnitudes inconclusive beyond confirming modest phase sensitivity.</li>
-            <li><strong>Boundary georeferencing tail &amp; hardware-specific latency:</strong> While median TPS CV error is 307.38 m, strip boundaries exhibit errors up to 2,377.70 m (~2.4 km); CUDA latency speedup ranges (1.32×–2.03× at B=64) apply only to laptop RTX 3050 6 GB execution.</li>
+            <li><strong>Inconclusive phase-oracle diagnostic &amp; early-stopping variance:</strong> Non-deterministic early-stopping runs produced divergent single-seed trajectories (epoch 7 yielding 0.0133 PR-AUC / 0.0348 Dice vs epoch 15 reaching 0.1753 PR-AUC / 0.2286 Dice; 4-ch seed 42 ranging 0.0156 to 0.0115 across duplicate runs). Under fixed 30-epoch deterministic execution (<a href="#table-6">Table 6</a>), the paired 4-ch gain (+0.0037 PR-AUC) sits within historical run-to-run variance (0.0041), leaving the oracle diagnostic inconclusive.</li>
+            <li><strong>SRI overlay offset vs. GCP residual &amp; hardware-specific latency:</strong> Partial test-strip overlay onto 25 m/px SRI exhibits a 993.8 m median (2382.0 m mean, 6023.7 m p90) centerline offset—distinct from the 307.38 m GCP interpolation residual (boundary tail up to 2,377.70 m / ~2.4 km); GPU speedup ranges (1.24×–2.03× at B=64) apply only to laptop RTX 3050 6 GB execution, and HistGBDT was run as a single deterministic tree ensemble rather than multi-seed tested.</li>
           </ul>
         </div>
       </section>
 
       <section id="sec-9">
         <h2>9. Conclusion &amp; Future Work</h2>
-        <p>Under leak-free strip splitting and an anti-circularity input policy on Chandrayaan-2 DFSAR L-band quad-pol imagery, standard deep patch classifiers do not separably outperform regularized Logistic Regression, and neither ImageNet weights nor in-domain SimCLR contrastive pretraining overturns that parity. Spatial deep learning provides measurable value in pixel-level anomaly ranking via IceUNet (0.0110 PR-AUC, 20.9× lift), yet context-matched 7x7+15x15 HistGBDT recovers 82.6% of single-seed IceUNet PR-AUC, MC uncertainty does not support selective abstention, and Dice remains capped near ~0.03 by 0.0527% class skew and phase omission. Future work should operate directly on radiometrically calibrated complex Stokes covariance across multi-scene polar mosaics conditioned on LOLA PSR/DEM geometry.</p>
+        <p>Under leak-free strip splitting and an anti-circularity input policy on Chandrayaan-2 DFSAR L-band quad-pol imagery, standard deep patch classifiers do not separably outperform regularized Logistic Regression, and neither ImageNet weights nor in-domain SimCLR contrastive pretraining overturns baseline parity across the listed pairs. Spatial U-Net models yield elevated pixel-level anomaly ranking (0.0110 patch-pixel PR-AUC / 0.0117 de-duplicated PR-AUC as a 3-seed ensemble), yet context-matched 7x7+15x15 HistGBDT recovers 82.6% (80.6% de-duplicated) of single-seed IceUNet PR-AUC, MC/ensemble uncertainty does not support selective abstention, the circular phase-oracle diagnostic remains inconclusive with gains inside run-to-run variance, and polar stereographic overlay on official 25 m/px SRI exhibits a 993.8 m median test-strip centerline offset (0.0 m global / 347.3 m local 2D NCC pixel shift; 307.38 m GCP interpolation residual only). Future work should operate directly on radiometrically calibrated complex Stokes covariance across multi-scene polar mosaics conditioned on LOLA PSR/DEM geometry.</p>
       </section>
 
       <section id="sec-repro">
@@ -920,14 +914,14 @@
         </ul>
 
         <h3>Acknowledgements</h3>
-        <p>This research is based partially on the results obtained from the Chandrayaan-2, second lunar mission of the Indian Space Research Organisation (ISRO), archived at the Indian Space Science Data Centre (ISSDC). We thank the Department of Computer Science &amp; Engineering at RV University, Bengaluru for academic supervision and project evaluation.</p>
+        <p>This research is based partially on the results obtained from the Chandrayaan-2, second lunar mission of the Indian Space Research Organisation (ISRO), archived at the Indian Space Science Data Centre (ISSDC). We thank the School of Computer Science and Engineering at RV University, Bengaluru for academic supervision and project evaluation.</p>
 
         <h3>Cite this work</h3>
         <pre id="bibtex-block">@misc{iceshadownet2026,
   title  = {IceShadowNet: Deep Learning Detection, Pixel-Level Localization, and Statistical Evaluation of Lunar South Polar Radar Anomalies in Chandrayaan-2 DFSAR L-Band Quad-Pol Imagery},
-  author = {Patel, Nishit and IceShadowNet Project Team},
+  author = {Patel, Nishit and Shrestha, Pragun Lal and Adhikari, Pranav and Simha J, Sameera and Shrestha, Unique Bhakta},
   year   = {2026},
-  institution = {RV University, Bengaluru},
+  institution = {School of Computer Science and Engineering, RV University, Bengaluru},
   url    = {https://github.com/nish-debug15/IceShadowNet},
   note   = {Release tag v1.0-endsem}
 }</pre>
@@ -1102,6 +1096,7 @@
 
       <div class="footnotes">
         <p id="fn-1"><a href="#fnref-1">[n1]</a> Scene metadata, corrupted-file exclusions, and split manifests are versioned in <code>config.yaml</code> and <code>data/processed_real/split_manifest.json</code> without any reliance on synthetic placeholders.</p>
+        <p id="fn-2"><a href="#fnref-2">[n2]</a> At 50% coverage under |p − 0.5| and MC Entropy rejection, high-confidence/high-dispersion anomalous patches are preferentially rejected, leaving only 4 positive pixels out of 4,353 test positives and collapsing 50%-coverage pixel PR-AUC to degenerate values (6.00e-06 for |p − 0.5| and 5.61e-06 for MC Entropy; 0.0000 at 4 decimals).</p>
       </div>
 
       <div class="back-to-top">

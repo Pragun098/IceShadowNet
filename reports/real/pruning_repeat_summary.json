@@ -1,0 +1,28 @@
+{
+  "description": "Cross-run repeatability summary for 30% and 50% structured channel pruning across structured_pruning.json, conflict_resolution.md (duplicate task-586 pass), and pruning_unified.json.",
+  "structured_50_b64_speedups": [
+    {
+      "source": "conflict_resolution_task586_run1",
+      "base_b64_ms": 11.179,
+      "s50_b64_ms": 9.035,
+      "speedup": 1.2373001660210293
+    },
+    {
+      "source": "structured_pruning.json",
+      "base_b64_ms": 12.938985000012812,
+      "s50_b64_ms": 9.808483333320813,
+      "speedup": 1.3191626669207257
+    },
+    {
+      "source": "pruning_unified.json",
+      "base_b64_ms": 10.859500000151456,
+      "s50_b64_ms": 5.358899999919231,
+      "speedup": 2.0264420012075126
+    }
+  ],
+  "speedup_min": 1.2373001660210293,
+  "speedup_max": 2.0264420012075126,
+  "structured_30_patch_roc_auc_struct": 0.8308867141162515,
+  "structured_30_patch_roc_auc_unified": 0.8098997413140104,
+  "structured_30_repeat_roc_auc_diff": 0.02098697280224112
+}

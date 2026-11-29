@@ -71,5 +71,55 @@
   "overlap_total_px": 66664,
   "swath_offset_mean_m": 2382.0216775133717,
   "swath_offset_median_m": 993.75,
-  "swath_offset_p90_m": 6023.706230379139
+  "swath_offset_p90_m": 6023.706230379139,
+  "sri_ncc": {
+    "ncc_global": {
+      "dy_px": 0,
+      "dx_px": 0,
+      "dy_m": 0.0,
+      "dx_m": 0.0,
+      "offset_m": 0.0,
+      "ncc_peak": 0.7443146103012331,
+      "ncc_zero": 0.7443146103012331,
+      "overlap_px_at_zero": 360790
+    },
+    "ncc_thirds": [
+      {
+        "dy_px": 12,
+        "dx_px": 7,
+        "dy_m": 300.0,
+        "dx_m": 175.0,
+        "offset_m": 347.3110997362451,
+        "ncc_peak": 0.7556475566605313,
+        "ncc_zero": 0.7293399546580006,
+        "overlap_px_at_zero": 161376,
+        "region": "third_1"
+      },
+      {
+        "dy_px": 0,
+        "dx_px": 0,
+        "dy_m": 0.0,
+        "dx_m": 0.0,
+        "offset_m": 0.0,
+        "ncc_peak": 0.6719937304102435,
+        "ncc_zero": 0.6719937304102435,
+        "overlap_px_at_zero": 103838,
+        "region": "third_2"
+      },
+      {
+        "dy_px": 0,
+        "dx_px": 0,
+        "dy_m": 0.0,
+        "dx_m": 0.0,
+        "offset_m": 0.0,
+        "ncc_peak": 0.7827424364191086,
+        "ncc_zero": 0.7827424364191086,
+        "overlap_px_at_zero": 95500,
+        "region": "third_3"
+      }
+    ],
+    "full_swath_offset_median_m": 193.9742835105953,
+    "full_swath_offset_mean_m": 743.0037100877475,
+    "full_swath_offset_p90_m": 1142.2839506172863
+  }
 }
