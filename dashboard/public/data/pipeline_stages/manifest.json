@@ -92,5 +92,26 @@
       "scale_max": 1,
       "units": "grid (cyan=positive patch)"
     }
-  ]
+  ],
+  "ice_map": {
+    "strip_id": 0,
+    "row_abs_start": 99584,
+    "row_abs_end": 101408,
+    "azimuth_rows": 1824,
+    "range_cols": 96,
+    "azimuth_m": 920.8755840000001,
+    "height_m": 920.8755840000001,
+    "width_m": 920.962464,
+    "anisotropy_ratio": 19.001792554856138,
+    "display_size_px": 540,
+    "m_per_px": 1.7054860444444444,
+    "scalebar_250m_px": 146.585778766332,
+    "val_th": 0.44999999999999996,
+    "gt_pos_pixels_in_window": 265,
+    "ens_prob_max": 0.49725979566574097,
+    "ens_prob_mean": 0.08116510510444641,
+    "radar_image": "data/pipeline_stages/icemap_strip0_radar.webp",
+    "gt_image": "data/pipeline_stages/icemap_strip0_gt.webp",
+    "prob_image": "data/pipeline_stages/icemap_strip0_prob.webp"
+  }
 }

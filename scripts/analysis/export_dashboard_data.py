@@ -41,8 +41,10 @@ if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 os.chdir(REPO_ROOT)
 
+import yaml
 from src.models.custom_cnn import CustomCNN
 from src.models.resnet import IceResNet
+from src.models.unet import IceUNet
 from src.datasets.ice_dataset import IcePatchDataset, get_ambiguity_mask
 from src.evaluate import (
     get_strip_ids_from_coords,
@@ -54,6 +56,8 @@ from pytorch_grad_cam import GradCAM
 from pytorch_grad_cam.utils.model_targets import ClassifierOutputTarget
 from pytorch_grad_cam.utils.image import show_cam_on_image
 from scripts.baseline_real import extract_features
+from scripts.train_unet import SegPatchDataset
+from scripts.analysis.run_pixel_dedupe import stitch_patches, H_ACT, W_ACT
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 OUTPUT_BASE = os.path.join(REPO_ROOT, "dashboard", "public", "data")
@@ -62,6 +66,11 @@ MODELS_DIR = os.path.join(REPO_ROOT, "models_real")
 REPORTS_DIR = os.path.join(REPO_ROOT, "reports", "real")
 LOGS_DIR = os.path.join(REPO_ROOT, "logs")
 RAW_SAR_DIR = os.path.join(REPO_ROOT, "data", "raw", "sar_nxcl", "data", "calibrated", "20260308")
+
+# Sprite atlas geometry (12x12 grid of native 64x64 tiles = 768x768 WebP, <= 300 KB each)
+SPRITE_COLS = 12
+SPRITE_ROWS = 12
+SPRITE_PER_SHEET = SPRITE_COLS * SPRITE_ROWS  # 144
 
 # Fixed display scaling for composite RGB radar intensity
 DISPLAY_VMIN = 2.0
@@ -80,71 +89,33 @@ def ensure_dirs():
 # 1. RESULTS JSON
 # ──────────────────────────────────────────────────────────────────────────────
 def export_results_json():
-    print("\n[1/8] Generating results.json...")
+    print("\n[1/8] Generating frozen N=2,018 results.json (plus optional archived_midsem.json)...")
 
-    with open(os.path.join(REPORTS_DIR, "training_summary.json"), "r") as f:
+    with open(os.path.join(REPORTS_DIR, "training_summary.json"), "r", encoding="utf-8") as f:
         orig = json.load(f)
-    with open(os.path.join(REPORTS_DIR, "training_summary_v2a.json"), "r") as f:
-        v2a = json.load(f)
-    with open(os.path.join(REPORTS_DIR, "training_summary_v2b.json"), "r") as f:
-        v2b = json.load(f)
-    with open(os.path.join(REPORTS_DIR, "baseline_results.json"), "r") as f:
+    with open(os.path.join(REPORTS_DIR, "baseline_results.json"), "r", encoding="utf-8") as f:
         base = json.load(f)
+    with open(os.path.join(REPORTS_DIR, "block6_stats.json"), "r", encoding="utf-8") as f:
+        b6 = json.load(f)
+    with open(os.path.join(PROCESSED_DIR, "split_manifest.json"), "r", encoding="utf-8") as f:
+        manifest = json.load(f)
 
-    all_primary = orig["primary"] + v2a["primary"] + v2b["primary"]
-    all_clean = orig["clean"] + v2a["clean"] + v2b["clean"]
+    all_primary = orig["primary"]
+    all_clean = orig["clean"]
     clean_map = {(r["model"], r["seed"]): r for r in all_clean}
-
-    # Read default & conditional CIs from results_real_ci_all.md to ensure exact consistency
-    ci_path = os.path.join(REPORTS_DIR, "results_real_ci_all.md")
-    ci_map_prim = {}
-    ci_map_clean = {}
-    if os.path.isfile(ci_path):
-        with open(ci_path, "r") as f:
-            lines = f.readlines()
-        curr_section = None
-        for line in lines:
-            if "## 1. Primary Benchmark" in line:
-                curr_section = "primary"
-            elif "## 2. Ambiguity-Removed" in line:
-                curr_section = "clean"
-            elif line.startswith("|") and not line.startswith("| Model") and not line.startswith("|---"):
-                parts = [p.strip() for p in line.split("|")[1:-1]]
-                if len(parts) >= 11:
-                    mname = parts[0]
-                    seed_str = parts[1]
-                    seed = int(seed_str) if seed_str.isdigit() else None
-                    key = (mname, seed)
-                    ci_info = {
-                        "roc_auc_str": parts[4],
-                        "pr_auc_str": parts[5],
-                        "f1_default_str": parts[6],
-                        "f1_conditional_str": parts[7],
-                    }
-                    if curr_section == "primary":
-                        ci_map_prim[key] = ci_info
-                    elif curr_section == "clean":
-                        ci_map_clean[key] = ci_info
 
     runs_out = []
     for r in all_primary:
         mname = r["model"]
         seed = r["seed"]
         c_r = clean_map.get((mname, seed), {})
-        ci_p = ci_map_prim.get((mname, seed), {})
-        ci_c = ci_map_clean.get((mname, seed), {})
 
-        # Variant classification
         if mname == "CustomCNN":
             variant = "CustomCNN"
         elif mname == "ResNet_scratch":
             variant = "ResNet_scratch"
         elif mname == "ResNet_pretrained":
-            variant = "ResNet_pretrained (frozen backbone)"
-        elif mname == "ResNet_pretrained_v2a":
-            variant = "ResNet_pretrained_v2a (fine-tuned, lr=1e-3)"
-        elif mname == "ResNet_pretrained_v2b":
-            variant = "ResNet_pretrained_v2b (differential lr, backbone=1e-4)"
+            variant = "ResNet_pretrained (frozen ImageNet backbone)"
         else:
             variant = mname
 
@@ -157,18 +128,20 @@ def export_results_json():
             "val_f1": float(r.get("val_f1", 0)),
             "tuned_th": float(r.get("tuned_th", 0.5)),
             "params": r.get("params"),
-            "train_time_s": r.get("train_time"),
+            "train_time_s": r.get("train_time_s", r.get("train_time")),
             "test_primary": {
                 "roc_auc": float(r.get("roc_auc", 0)),
                 "pr_auc": float(r.get("pr_auc", 0)),
                 "f1": float(r.get("f1", 0)),
+                "mcc": float(r.get("mcc", 0)),
+                "balanced_accuracy": float(r.get("balanced_accuracy", 0)),
                 "accuracy": float(r.get("accuracy", 0)),
                 "precision": float(r.get("precision", 0)),
                 "recall": float(r.get("recall", 0)),
+                "ece": float(r.get("ece", 0)),
                 "support": r.get("support", ""),
-                "prevalence": r.get("prevalence", "29.9%"),
+                "prevalence": r.get("prevalence", "16.5%"),
                 "f1_default_ci": r.get("f1_ci", ""),
-                "f1_conditional_ci": ci_p.get("f1_conditional_str", ""),
                 "roc_auc_ci": r.get("roc_auc_ci", ""),
                 "pr_auc_ci": r.get("pr_auc_ci", ""),
             },
@@ -176,19 +149,19 @@ def export_results_json():
                 "roc_auc": float(c_r.get("roc_auc", 0)),
                 "pr_auc": float(c_r.get("pr_auc", 0)),
                 "f1": float(c_r.get("f1", 0)),
+                "mcc": float(c_r.get("mcc", 0)),
+                "balanced_accuracy": float(c_r.get("balanced_accuracy", 0)),
                 "accuracy": float(c_r.get("accuracy", 0)),
                 "precision": float(c_r.get("precision", 0)),
                 "recall": float(c_r.get("recall", 0)),
                 "support": c_r.get("support", ""),
-                "prevalence": c_r.get("prevalence", "49.3%"),
+                "prevalence": c_r.get("prevalence", "27.4%"),
                 "f1_default_ci": c_r.get("f1_ci", ""),
-                "f1_conditional_ci": ci_c.get("f1_conditional_str", ""),
                 "roc_auc_ci": c_r.get("roc_auc_ci", ""),
                 "pr_auc_ci": c_r.get("pr_auc_ci", ""),
             }
         })
 
-    # Summary by model configuration (means ± std across seeds 42, 123, 2024)
     summary_by_config = {}
     variants = sorted(list(set(r["model"] for r in runs_out)))
     for v in variants:
@@ -203,6 +176,8 @@ def export_results_json():
                 "roc_auc": calc_stats("roc_auc", "test_primary"),
                 "pr_auc": calc_stats("pr_auc", "test_primary"),
                 "f1": calc_stats("f1", "test_primary"),
+                "mcc": calc_stats("mcc", "test_primary"),
+                "balanced_accuracy": calc_stats("balanced_accuracy", "test_primary"),
             },
             "clean": {
                 "roc_auc": calc_stats("roc_auc", "test_clean"),
@@ -215,87 +190,95 @@ def export_results_json():
             }
         }
 
-    # Baselines
     baselines_out = {
         "primary": base["primary"],
         "clean": base["clean"],
-        "oracle": base.get("oracle", {
-            "name": "ORACLE (label rule, not a model)",
-            "accuracy": 1.0,
-            "precision": 1.0,
-            "recall": 1.0,
-            "f1": 1.0,
-            "roc_auc": 1.0,
-            "pr_auc": 1.0,
-            "support": "TP:101 FP:0 FN:0 TN:237 (Pos:101 Neg:237)",
-            "note": "Deterministic label rule test; upper-bound sanity check."
-        })
     }
 
-    # Trivial Baselines
+    test_patches = [p for p in manifest["patches"] if p["split"] == "test"]
+    n_full = len(test_patches)
+    pos_full = sum(int(p["label"]) for p in test_patches)
+    neg_full = n_full - pos_full
+    prev_full = pos_full / n_full
+    all_pos_f1_full = (2.0 * pos_full) / (2.0 * pos_full + neg_full)
+
+    clean_patches = [p for p in test_patches if p["pos_px_count"] == 0 or p["pos_px_count"] >= 5]
+    n_clean = len(clean_patches)
+    pos_clean = sum(int(p["label"]) for p in clean_patches)
+    neg_clean = n_clean - pos_clean
+    prev_clean = pos_clean / n_clean
+    all_pos_f1_clean = (2.0 * pos_clean) / (2.0 * pos_clean + neg_clean)
+
     trivial_baselines = {
         "full_test": {
-            "n_total": 338,
-            "n_pos": 101,
-            "n_neg": 237,
-            "prevalence": 0.2988,
-            "all_positive_f1": 0.4601,
-            "all_positive_precision": 0.2988,
-            "all_positive_recall": 1.0000,
-            "random_roc_auc": 0.5000,
-            "random_pr_auc": 0.2988,
+            "n_total": int(n_full),
+            "n_pos": int(pos_full),
+            "n_neg": int(neg_full),
+            "prevalence": float(prev_full),
+            "all_positive_f1": float(all_pos_f1_full),
+            "all_positive_precision": float(prev_full),
+            "all_positive_recall": 1.0,
+            "random_roc_auc": 0.5,
+            "random_pr_auc": float(prev_full),
         },
         "clean_test": {
-            "n_total": 205,
-            "n_pos": 101,
-            "n_neg": 104,
-            "prevalence": 0.4927,
-            "all_positive_f1": 0.6601,
-            "all_positive_precision": 0.4927,
-            "all_positive_recall": 1.0000,
-            "random_roc_auc": 0.5000,
-            "random_pr_auc": 0.4927,
+            "n_total": int(n_clean),
+            "n_pos": int(pos_clean),
+            "n_neg": int(neg_clean),
+            "prevalence": float(prev_clean),
+            "all_positive_f1": float(all_pos_f1_clean),
+            "all_positive_precision": float(prev_clean),
+            "all_positive_recall": 1.0,
+            "random_roc_auc": 0.5,
+            "random_pr_auc": float(prev_clean),
         }
     }
 
-    # Per-strip metrics table data
-    per_strip_path = os.path.join(REPORTS_DIR, "per_strip_metrics.md")
+    # Frozen along-track test-strip table (Strips 0, 8, 15) from block6_stats.json
     per_strip_rows = []
-    if os.path.isfile(per_strip_path):
-        with open(per_strip_path, "r") as f:
-            lines = f.readlines()
-        in_table = False
-        for l in lines:
-            if l.startswith("| Model Architecture"):
-                in_table = True
-                continue
-            if in_table:
-                if not l.startswith("|") or l.startswith("|---"):
-                    continue
-                parts = [p.strip() for p in l.split("|")[1:-1]]
-                if len(parts) >= 13:
-                    per_strip_rows.append({
-                        "model": parts[0],
-                        "seed": int(parts[1]) if parts[1].isdigit() else None,
-                        "strip_id": int(parts[2]),
-                        "n_pos": int(parts[3]),
-                        "n_neg": int(parts[4]),
-                        "tp": int(parts[5]),
-                        "fp": int(parts[6]),
-                        "fn": int(parts[7]),
-                        "tn": int(parts[8]),
-                        "recall": float(parts[9]),
-                        "precision": float(parts[10]),
-                        "f1": float(parts[11]),
-                        "roc_auc": float(parts[12]) if parts[12] != "None" else None,
-                    })
+    for entry in b6.get("per_strip_frozen", []):
+        for s_str, sm in entry.get("strips", {}).items():
+            per_strip_rows.append({
+                "model": entry["model"],
+                "val_th": float(entry["val_th"]),
+                "strip_id": int(s_str),
+                "prevalence": float(sm["prev"]),
+                "roc_auc": float(sm["roc_auc"]),
+                "pr_auc": float(sm["pr_auc"]),
+                "f1": float(sm["f1"]),
+                "pooled_roc": float(entry["pooled_roc"]),
+                "pooled_pr": float(entry["pooled_pr"]),
+                "pooled_f1": float(entry["pooled_f1"]),
+            })
+
+    # Optional archived mid-sem (N=338) runs stored separately, never loaded on primary views
+    archived = {"note": "Archived mid-semester run (legacy 3-strip N=338 split, Strips 6/10/14). For historical reference only.", "runs": []}
+    for vname in ["training_summary_v2a.json", "training_summary_v2b.json"]:
+        vp = os.path.join(REPORTS_DIR, vname)
+        if os.path.isfile(vp):
+            with open(vp, "r", encoding="utf-8") as vf:
+                vd = json.load(vf)
+            for rr in vd.get("primary", []):
+                archived["runs"].append({
+                    "source": vname,
+                    "model": rr.get("model"),
+                    "seed": rr.get("seed"),
+                    "roc_auc": float(rr.get("roc_auc", 0)),
+                    "pr_auc": float(rr.get("pr_auc", 0)),
+                    "f1": float(rr.get("f1", 0)),
+                    "support": rr.get("support", ""),
+                })
+    with open(os.path.join(OUTPUT_BASE, "archived_midsem.json"), "w", encoding="utf-8") as af:
+        json.dump(archived, af, indent=2)
 
     results_data = {
         "metadata": {
             "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "dataset": "Chandrayaan-2 DFSAR L1A quad-pol SLI (lines 90,624–319,812)",
-            "test_patches_full": 338,
-            "test_patches_clean": 205,
+            "dataset": f"Chandrayaan-2 DFSAR L1A quad-pol SLI (lines {manifest['active_rows'][0]:,}-{manifest['active_rows'][1]:,})",
+            "test_patches_full": int(n_full),
+            "test_patches_clean": int(n_clean),
+            "test_strips": list(manifest["test_strips"]),
+            "val_strips": list(manifest["val_strips"]),
             "n_runs": len(runs_out),
         },
         "runs": runs_out,
@@ -303,10 +286,11 @@ def export_results_json():
         "baselines": baselines_out,
         "trivial_baselines": trivial_baselines,
         "per_strip_table": per_strip_rows,
+        "per_strip_summary": b6.get("per_strip_frozen", []),
     }
 
     out_file = os.path.join(OUTPUT_BASE, "results.json")
-    with open(out_file, "w") as f:
+    with open(out_file, "w", encoding="utf-8") as f:
         json.dump(results_data, f, indent=2)
     print(f"  -> Saved {out_file} ({os.path.getsize(out_file)/1024:.1f} KB)")
     return results_data
@@ -316,25 +300,20 @@ def export_results_json():
 # 2. TRAINING CURVES
 # ──────────────────────────────────────────────────────────────────────────────
 def parse_training_logs():
-    print("\n[2/8] Parsing training logs for per-epoch curves...")
+    print("\n[2/8] Building frozen N=2,018 training curves (phase oracle 30-ep + converged checkpoints)...")
     log_files = [
         ("logs/full_run_gpu.log", ["CustomCNN", "ResNet_scratch", "ResNet_pretrained"]),
         ("logs/pretrained_v2a.log", ["ResNet_pretrained_v2a"]),
         ("logs/pretrained_v2b.log", ["ResNet_pretrained_v2b"]),
     ]
 
-    all_curves = []
-    logged_epochs_set = set()
-
+    legacy_curves = []
     for rel_path, expected_models in log_files:
         full_path = os.path.join(REPO_ROOT, rel_path)
         if not os.path.isfile(full_path):
-            print(f"  [WARN] Log file {rel_path} not found.")
             continue
-
         with open(full_path, "r", encoding="utf-16") as f:
             text = f.read()
-
         sections = re.split(r"### RUN:\s*", text)[1:]
         for s in sections:
             header = s.split("\n")[0].strip()
@@ -342,55 +321,92 @@ def parse_training_logs():
             if not m:
                 continue
             model_name, seed_str, mode = m.groups()
-            seed = int(seed_str)
-
             epoch_lines = re.findall(
                 r"Ep\s+(\d+)/\d+\s+\|\s+Train\s+([\d\.]+)\s+\|\s+Val\s+([\d\.]+)\s+\|\s+Val AUC\s+([\d\.]+).*?\|\s+Val F1\s+([\d\.]+)",
                 s
             )
-            epochs = []
-            for ep, tr_l, val_l, val_auc, val_f1 in epoch_lines:
-                ep_int = int(ep)
-                logged_epochs_set.add(ep_int)
-                epochs.append({
-                    "epoch": ep_int,
+            epochs = [
+                {
+                    "epoch": int(ep),
                     "train_loss": float(tr_l),
                     "val_loss": float(val_l),
                     "val_auc": float(val_auc),
                     "val_f1": float(val_f1),
-                })
-
+                }
+                for ep, tr_l, val_l, val_auc, val_f1 in epoch_lines
+            ]
             m_best = re.search(r"Best epoch\s*[:=]\s*(\d+)", s)
-            best_ep = int(m_best.group(1)) if m_best else None
-
-            all_curves.append({
+            legacy_curves.append({
                 "model": model_name,
-                "seed": seed,
-                "best_epoch": best_ep,
+                "seed": int(seed_str),
+                "best_epoch": int(m_best.group(1)) if m_best else None,
                 "logged_epochs": [e["epoch"] for e in epochs],
                 "curve": epochs,
             })
 
-    granularity_str = (
-        f"Logs report Epoch 1, and every 5th epoch thereafter (e.g. {sorted(list(logged_epochs_set))}) "
-        "until early stopping (patience=5 without validation ROC-AUC improvement). "
-        "Values are exact un-interpolated log records."
-    )
+    # Attach legacy curves strictly to archived_midsem.json
+    arch_path = os.path.join(OUTPUT_BASE, "archived_midsem.json")
+    if os.path.isfile(arch_path):
+        with open(arch_path, "r", encoding="utf-8") as af:
+            arch = json.load(af)
+        arch["legacy_training_curves"] = legacy_curves
+        with open(arch_path, "w", encoding="utf-8") as af:
+            json.dump(arch, af, indent=2)
+
+    # Primary training_curves.json uses frozen N=2,018 records ONLY
+    with open(os.path.join(REPORTS_DIR, "training_summary.json"), "r", encoding="utf-8") as f:
+        ts = json.load(f)
+    with open(os.path.join(REPORTS_DIR, "phase_oracle_diagnostic.json"), "r", encoding="utf-8") as f:
+        po = json.load(f)
+
+    frozen_runs = []
+    for r in ts.get("primary", []):
+        frozen_runs.append({
+            "model": r["model"],
+            "seed": r["seed"],
+            "best_epoch": r["best_epoch"],
+            "val_auc": float(r["val_auc"]),
+            "val_f1": float(r["val_f1"]),
+            "tuned_th": float(r["tuned_th"]),
+            "train_time_s": float(r.get("train_time_s", r.get("train_time", 0.0))),
+            "test_roc_auc": float(r["roc_auc"]),
+            "test_pr_auc": float(r["pr_auc"]),
+        })
+
+    oracle_curves = []
+    for variant_key in ["intensity_3ch", "phase_oracle_4ch"]:
+        seeds_dict = po.get("curves", {}).get(variant_key, {})
+        for seed_str, series in seeds_dict.items():
+            oracle_curves.append({
+                "variant": variant_key,
+                "seed": int(seed_str),
+                "epochs": [int(pt["epoch"]) for pt in series],
+                "train_loss": [float(pt["train_loss"]) for pt in series],
+                "val_pr_auc": [float(pt["val_pr_auc"]) for pt in series],
+                "test_pr_auc": [float(pt["test_pr_auc"]) for pt in series],
+                "val_th": [float(pt["val_th"]) for pt in series],
+                "test_dice": [float(pt["test_dice"]) for pt in series],
+                "test_iou": [float(pt["test_iou"]) for pt in series],
+            })
 
     out_data = {
         "metadata": {
-            "logging_granularity": granularity_str,
+            "logging_granularity": (
+                "Frozen N=2,018 run records from reports/real/training_summary.json and "
+                "30-epoch fixed-schedule curves from reports/real/phase_oracle_diagnostic.json."
+            ),
             "interpolation_applied": False,
-            "total_runs_parsed": len(all_curves),
+            "frozen_patch_runs": len(frozen_runs),
+            "oracle_epoch_curves": len(oracle_curves),
         },
-        "runs": all_curves,
+        "runs": frozen_runs,
+        "oracle_curves": oracle_curves,
     }
 
     out_file = os.path.join(OUTPUT_BASE, "training_curves.json")
-    with open(out_file, "w") as f:
+    with open(out_file, "w", encoding="utf-8") as f:
         json.dump(out_data, f, indent=2)
     print(f"  -> Saved {out_file} ({os.path.getsize(out_file)/1024:.1f} KB)")
-    print(f"  Logging granularity: {granularity_str}")
     return out_data
 
 
@@ -398,7 +414,7 @@ def parse_training_logs():
 # 3. PER-PATCH SCORES & AUC VERIFICATION
 # ──────────────────────────────────────────────────────────────────────────────
 def export_per_patch_scores(results_data):
-    print("\n[3/8] Computing per-patch scores & verifying test ROC-AUC across all 15 runs...")
+    print("\n[3/8] Computing per-patch scores & verifying test ROC-AUC across frozen runs...")
 
     test_data = np.load(os.path.join(PROCESSED_DIR, "test.npz"))
     train_data = np.load(os.path.join(PROCESSED_DIR, "train.npz"))
@@ -449,7 +465,7 @@ def export_per_patch_scores(results_data):
         elif "scratch" in mname:
             m = IceResNet(3, 1, pretrained=False)
         else:
-            m = IceResNet(3, 1, pretrained=True)
+            m = IceResNet(3, 1, pretrained=False)
 
         # Load weights
         state_dict = torch.load(ckpt_path, map_location=DEVICE)
@@ -491,6 +507,8 @@ def export_per_patch_scores(results_data):
     # Construct per-patch objects
     patches_out = []
     for i in range(len(y_test)):
+        sheet_idx = i // SPRITE_PER_SHEET
+        in_sheet = i % SPRITE_PER_SHEET
         p_obj = {
             "patch_idx": i,
             "coords": [int(test_coords[i, 0]), int(test_coords[i, 1])],
@@ -501,10 +519,9 @@ def export_per_patch_scores(results_data):
             "cpr_mean": float(cpr_means[i]),
             "dop_mean": float(dop_means[i]),
             "is_clean": bool(is_clean[i]),
-            "image_path": f"data/patches/patch_{i:03d}_hh.webp",
-            "image_hh": f"data/patches/patch_{i:03d}_hh.webp",
-            "image_hv": f"data/patches/patch_{i:03d}_hv.webp",
-            "image_vv": f"data/patches/patch_{i:03d}_vv.webp",
+            "sprite_sheet": int(sheet_idx),
+            "sprite_row": int(in_sheet // SPRITE_COLS),
+            "sprite_col": int(in_sheet % SPRITE_COLS),
             "scores": {rk: model_scores[rk][i] for rk in model_scores},
         }
         patches_out.append(p_obj)
@@ -539,33 +556,80 @@ def export_per_patch_scores(results_data):
 # 4. PATCH IMAGES
 # ──────────────────────────────────────────────────────────────────────────────
 def export_patch_images():
-    print(f"\n[4/8] Exporting 338 patch WebP images (HH, HV, VV, 192x192) with per-patch 2-98% stretch...")
-
     test_data = np.load(os.path.join(PROCESSED_DIR, "test.npz"))
-    imgs = test_data["images"] # (338, 3, 64, 64)
+    imgs = test_data["images"]  # (2018, 3, 64, 64)
     n_patches = imgs.shape[0]
+    grid_cols = SPRITE_COLS
+    grid_rows = SPRITE_ROWS
+    per_sheet = SPRITE_PER_SHEET
+    tile = 64
+    sheet_sz = tile * grid_cols  # 768
+    n_sheets = (n_patches + per_sheet - 1) // per_sheet
 
-    sizes = []
+    print(f"\n[4/8] Exporting {n_patches} test patches as {n_sheets}x3 {sheet_sz}x{sheet_sz} sprite WebPs (64x64 native tiles)...")
+
     patch_dir = os.path.join(OUTPUT_BASE, "patches")
     os.makedirs(patch_dir, exist_ok=True)
+    # Remove any legacy single-patch files or old sprites
+    for fn in os.listdir(patch_dir):
+        if fn.endswith((".webp", ".png")):
+            os.remove(os.path.join(patch_dir, fn))
 
-    for i in range(n_patches):
-        patch = imgs[i] # (3, 64, 64): HH, HV, VV log-intensity
-        for c, cname in enumerate(["hh", "hv", "vv"]):
-            ch = patch[c]
-            p2, p98 = np.percentile(ch, (2, 98))
-            norm = np.clip((ch - p2) / (p98 - p2 + 1e-8), 0.0, 1.0)
-            u8 = (norm * 255.0).astype(np.uint8)
-            im = Image.fromarray(u8, mode="L").resize((192, 192), resample=Image.Resampling.LANCZOS)
-            out_p = os.path.join(patch_dir, f"patch_{i:03d}_{cname}.webp")
-            im.save(out_p, format="WEBP", quality=85)
-            sz = os.path.getsize(out_p)
+    sizes = []
+    sheets_meta = []
+    channels = ["hh", "hv", "vv"]
+
+    for s_idx in range(n_sheets):
+        start = s_idx * per_sheet
+        end = min(n_patches, start + per_sheet)
+        sheet_files = {}
+        for c, cname in enumerate(channels):
+            canvas = np.zeros((sheet_sz, sheet_sz), dtype=np.uint8)
+            for local_i, p_idx in enumerate(range(start, end)):
+                ch = imgs[p_idx, c]
+                p2, p98 = np.percentile(ch, (2, 98))
+                norm = np.clip((ch - p2) / (p98 - p2 + 1e-8), 0.0, 1.0)
+                u8 = (norm * 255.0).astype(np.uint8)
+                r_off = (local_i // grid_cols) * tile
+                c_off = (local_i % grid_cols) * tile
+                canvas[r_off:r_off + tile, c_off:c_off + tile] = u8
+
+            fname = f"sprite_{cname}_{s_idx}.webp"
+            out_p = os.path.join(patch_dir, fname)
+            pil_c = Image.fromarray(canvas, mode="L")
+            for q in (55, 48, 42):
+                pil_c.save(out_p, format="WEBP", quality=q, method=6)
+                sz = os.path.getsize(out_p)
+                if sz <= 145 * 1024:
+                    break
+            assert sz <= 450 * 1024, f"Sprite {out_p} exceeds 450 KB ({sz/1024:.1f} KB)"
             sizes.append(sz)
+            sheet_files[cname] = f"data/patches/{fname}"
 
+        sheets_meta.append({
+            "sheet_idx": s_idx,
+            "start_patch": start,
+            "end_patch_exclusive": end,
+            "count": end - start,
+            "files": sheet_files,
+        })
 
+    manifest = {
+        "total_patches": int(n_patches),
+        "tile_size": tile,
+        "cols": grid_cols,
+        "rows": grid_rows,
+        "per_sheet": per_sheet,
+        "sheet_width": sheet_sz,
+        "sheet_height": sheet_sz,
+        "n_sheets": n_sheets,
+        "sheets": sheets_meta,
+    }
+    with open(os.path.join(patch_dir, "sprite_manifest.json"), "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
 
-    print(f"  -> Saved {n_patches * 3} patch WebP images in dashboard/public/data/patches/")
-    print(f"  Average file size: {np.mean(sizes)/1024:.2f} KB (Max: {np.max(sizes)/1024:.2f} KB, Total: {np.sum(sizes)/(1024*1024):.2f} MB)")
+    print(f"  -> Saved {len(sizes)} sprite WebPs in dashboard/public/data/patches/")
+    print(f"  Average sprite size: {np.mean(sizes)/1024:.1f} KB (Max: {np.max(sizes)/1024:.1f} KB, Total: {np.sum(sizes)/1024:.1f} KB)")
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -618,9 +682,15 @@ def export_gradcam_comparisons(per_patch_data):
     tn_idx = np.where((y_test == 0) & (preds == 0))[0]
     sorted_tn = sorted(tn_idx, key=lambda i: (trained_scores[i], i))[:6]
 
-    # 4 Failure Patches (Top-2 FP, Top-2 FN from Section 3 analysis)
-    failure_fps = sorted_fp[:2] # [217, 34]
-    failure_fns = sorted_fn[:2] # [277, 275]
+    # 4 Failure Patches (Top-2 FP, Top-2 FN on frozen N=2018 split)
+    failure_fps = sorted_fp[:2]
+    failure_fns = sorted_fn[:2]
+
+    failure_dir = os.path.join(OUTPUT_BASE, "failure_cases")
+    if os.path.isdir(failure_dir):
+        for fn in os.listdir(failure_dir):
+            if fn.endswith((".webp", ".png")):
+                os.remove(os.path.join(failure_dir, fn))
 
     patch_slots = []
     patch_slots.append({"slot": "failure_fp1", "patch_idx": int(failure_fps[0]), "category": "Failure FP #1"})
@@ -809,13 +879,17 @@ def export_pipeline_stages():
             out_png = os.path.join(stages_dir, f"{fname_base}.png")
             out_webp = os.path.join(stages_dir, f"{fname_base}.webp")
             im.save(out_webp, format="WEBP", quality=92)
-            im.save(out_png, format="PNG", optimize=True)
-            sz_png = os.path.getsize(out_png)
-            if sz_png > 400 * 1024:
-                # Resize PNG to 1600 width if over 400 KB
+            buf = io.BytesIO()
+            im.save(buf, format="PNG", optimize=True)
+            if buf.tell() > 400 * 1024:
+                buf = io.BytesIO()
                 im1600 = Image.fromarray(u8, mode="L").resize((1600, 363), resample=Image.Resampling.LANCZOS)
-                im1600.save(out_png, format="PNG", optimize=True)
-                sz_png = os.path.getsize(out_png)
+                im1600.save(buf, format="PNG", optimize=True)
+            tmp_png = out_png + ".tmp"
+            with open(tmp_png, "wb") as fp:
+                fp.write(buf.getvalue())
+            os.replace(tmp_png, out_png)
+            sz_png = os.path.getsize(out_png)
             assert sz_png < 400 * 1024, f"PNG {out_png} exceeds 400 KB"
             return sz_png, float(p2), float(p98)
 
@@ -890,6 +964,9 @@ def export_pipeline_stages():
         Image.fromarray(hero_arr, mode="RGB").save(out_hero, format="PNG", optimize=True)
         Image.fromarray(hero_arr, mode="RGB").save(os.path.join(OUTPUT_BASE, "hero_sar_clean.webp"), format="WEBP", quality=92)
 
+        # Isotropic 1:1 Physical Step 4 ICE MAP from frozen Strip 0 test patches + 3-seed IceUNet
+        ice_map_meta = export_icemap_strip0(stages_dir)
+
         stages_info = [
             {"stage": 1, "name": "Raw HH Log-Intensity", "image": "data/pipeline_stages/stage1_raw_hh.png", "image_webp": "data/pipeline_stages/stage1_raw_hh.webp", "size_kb": sz1/1024, "scale_min": min1, "scale_max": max1, "units": "log10 intensity"},
             {"stage": 2, "name": "Raw HV Symmetrized", "image": "data/pipeline_stages/stage2_raw_hv.png", "image_webp": "data/pipeline_stages/stage2_raw_hv.webp", "size_kb": sz2/1024, "scale_min": min2, "scale_max": max2, "units": "log10 intensity"},
@@ -902,6 +979,7 @@ def export_pipeline_stages():
         ]
         status = "ALL_STAGES_EXPORTED_FROM_RAW_DFSAR"
     else:
+        ice_map_meta = export_icemap_strip0(os.path.join(OUTPUT_BASE, "pipeline_stages"))
         status = "RAW_DFSAR_NOT_FOUND_EXPORTED_FROM_PROCESSED"
         print("  [WARN] Raw DFSAR files not found. No stages exported.")
 
@@ -911,11 +989,165 @@ def export_pipeline_stages():
         "caption": "rotated for display",
         "crop_dimensions": {"original_height": 512, "original_width": 116, "rotated_width": 512, "rotated_height": 116, "display_width": 2048, "display_height": 464, "lines_start": 100000},
         "stages": stages_info,
+        "ice_map": ice_map_meta,
     }
-    with open(os.path.join(OUTPUT_BASE, "pipeline_stages", "manifest.json"), "w") as f:
+    with open(os.path.join(OUTPUT_BASE, "pipeline_stages", "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(out_json, f, indent=2)
-    print(f"  -> Exported {len(stages_info)} pipeline stages (pure pixel data, rotated 90°). Status: {status}")
+    print(f"  -> Exported {len(stages_info)} pipeline stages + Strip 0 ICE MAP. Status: {status}")
     return out_json
+
+
+def export_icemap_strip0(stages_dir):
+    """Export 1:1 physical-scale (19x anisotropy corrected) Strip 0 ICE MAP from frozen IceUNet 3-seed ensemble."""
+    print("  -> Exporting isotropic 1:1 physical Strip 0 ICE MAP (frozen 3-seed IceUNet ensemble)...")
+    with open(os.path.join(REPORTS_DIR, "georef_summary.json"), "r", encoding="utf-8") as f:
+        gs = json.load(f)
+    with open(os.path.join(REPORTS_DIR, "pixel_metrics_deduped.json"), "r", encoding="utf-8") as f:
+        pmd = json.load(f)
+
+    az_m = float(gs["azimuth_spacing_m"])
+    rg_m = float(gs["range_spacing_m"])
+
+    test_data = np.load(os.path.join(PROCESSED_DIR, "test.npz"))
+    X_te = test_data["images"]
+    M_te = test_data["masks"]
+    coords_te = test_data["coords"]
+    strips_te = test_data["strip_ids"]
+
+    s0_mask = (strips_te == 0)
+    X_s0 = X_te[s0_mask]
+    M_s0 = M_te[s0_mask]
+    C_s0 = coords_te[s0_mask]
+
+    # Run 3-seed IceUNet ensemble across all Strip 0 patches
+    ds_s0 = SegPatchDataset(X_s0, M_s0, augment=False)
+    loader_s0 = DataLoader(ds_s0, batch_size=32, shuffle=False, num_workers=0)
+
+    seed_probs_sum = None
+    seeds = [42, 123, 2024]
+    for s in seeds:
+        ckpt = os.path.join(MODELS_DIR, f"IceUNet_seed{s}.pth")
+        model = IceUNet(in_channels=3, base_ch=24)
+        model.load_state_dict(torch.load(ckpt, map_location=DEVICE))
+        model.to(DEVICE)
+        model.eval()
+        preds_list = []
+        with torch.no_grad():
+            for xb, _ in loader_s0:
+                xb = xb.to(DEVICE)
+                logits = model(xb)[:, 0]
+                preds_list.append(torch.sigmoid(logits).cpu().numpy())
+        p_seed = np.concatenate(preds_list, axis=0)
+        seed_probs_sum = p_seed if seed_probs_sum is None else (seed_probs_sum + p_seed)
+
+    ens_patch_probs = seed_probs_sum / float(len(seeds))
+
+    # Stitch full overlapping patches cleanly over exact covered range cols [0..96) for 1:1 physical square
+    row_local_start = 8960   # row_abs = 99584 inside Strip 0 (dense candidate ice signature cluster)
+    valid_cols = 96          # Patches col in [0, 32] span [0..96) -> 96 * 9.593359 m = 920.96 m
+    row_local_len = 1824     # 1824 * 0.504866 m = 920.88 m -> 1.0001:1 physical square, zero black border
+    row_local_end = row_local_start + row_local_len
+
+    prob_grid = np.zeros((row_local_len, valid_cols), dtype=np.float64)
+    hh_grid = np.zeros((row_local_len, valid_cols), dtype=np.float64)
+    gt_grid = np.zeros((row_local_len, valid_cols), dtype=np.int32)
+    cnt_grid = np.zeros((row_local_len, valid_cols), dtype=np.float32)
+
+    P = 64
+    for i, (r, c) in enumerate(C_s0):
+        r0 = max(int(r), row_local_start)
+        r1 = min(int(r) + P, row_local_end)
+        c0 = int(c)
+        c1 = min(int(c) + P, valid_cols)
+        if r0 >= r1 or c0 >= c1:
+            continue
+        pr0, pr1 = r0 - int(r), r1 - int(r)
+        pc0, pc1 = c0 - int(c), c1 - int(c)
+        gr0, gr1 = r0 - row_local_start, r1 - row_local_start
+        prob_grid[gr0:gr1, c0:c1] += ens_patch_probs[i, pr0:pr1, pc0:pc1]
+        hh_grid[gr0:gr1, c0:c1] += X_s0[i, 0, pr0:pr1, pc0:pc1]
+        gt_grid[gr0:gr1, c0:c1] += M_s0[i, pr0:pr1, pc0:pc1].astype(np.int32)
+        cnt_grid[gr0:gr1, c0:c1] += 1.0
+
+    valid = cnt_grid > 0
+    ens_map = np.zeros((row_local_len, valid_cols), dtype=np.float32)
+    hh_map = np.zeros((row_local_len, valid_cols), dtype=np.float32)
+    ens_map[valid] = (prob_grid[valid] / cnt_grid[valid]).astype(np.float32)
+    hh_map[valid] = (hh_grid[valid] / cnt_grid[valid]).astype(np.float32)
+    gt_map = (gt_grid > 0).astype(np.uint8)
+
+    # Isotropic 540x540 resampling (preserving 1:1 physical meter scale without 19x stretch)
+    SZ = 540
+    p2, p98 = np.percentile(hh_map[valid], (2, 98))
+    hh_norm = np.clip((hh_map - p2) / (p98 - p2 + 1e-8), 0.0, 1.0)
+    hh_u8 = (hh_norm * 255.0).astype(np.uint8)
+    im_radar = Image.fromarray(hh_u8, mode="L").resize((SZ, SZ), resample=Image.Resampling.LANCZOS)
+
+    bin_edges = np.linspace(0, row_local_len, SZ + 1, dtype=int)
+    gt_az = np.zeros((SZ, valid_cols), dtype=np.uint8)
+    prob_az = np.zeros((SZ, valid_cols), dtype=np.float32)
+    for b in range(SZ):
+        a0, a1 = bin_edges[b], max(bin_edges[b] + 1, bin_edges[b + 1])
+        gt_az[b] = gt_map[a0:a1].max(axis=0)
+        prob_az[b] = ens_map[a0:a1].max(axis=0)
+
+    from scipy.ndimage import maximum_filter
+    gt_iso_raw = np.array(Image.fromarray(gt_az * 255, mode="L").resize((SZ, SZ), resample=Image.Resampling.NEAREST)) > 127
+    gt_iso = maximum_filter(gt_iso_raw, size=2)
+    prob_iso = np.array(Image.fromarray(prob_az, mode="F").resize((SZ, SZ), resample=Image.Resampling.BILINEAR))
+
+    radar_rgb = np.stack([np.array(im_radar)] * 3, axis=-1).astype(np.float32)
+
+    # Darken bright speckles subtly under overlays so semantic cyan/terracotta markers read crisply
+    gt_vis = radar_rgb * 0.85
+    gt_vis[gt_iso] = [34, 211, 238]
+    im_gt = Image.fromarray(np.clip(gt_vis, 0, 255).astype(np.uint8), mode="RGB")
+
+    val_th = float(pmd["unet_3seed_ensemble"]["val_th"])
+    alpha = np.clip((prob_iso - 0.10) / 0.40, 0.0, 0.90)[..., None]
+    heat = np.zeros((SZ, SZ, 3), dtype=np.float32)
+    high_mix = np.clip((prob_iso - val_th * 0.65) / max(0.15, val_th * 0.65), 0.0, 1.0)[..., None]
+    heat[..., 0] = 217.0 * (1.0 - high_mix[..., 0]) + 34.0 * high_mix[..., 0]
+    heat[..., 1] = 119.0 * (1.0 - high_mix[..., 0]) + 211.0 * high_mix[..., 0]
+    heat[..., 2] = 87.0 * (1.0 - high_mix[..., 0]) + 238.0 * high_mix[..., 0]
+    prob_vis = (radar_rgb * 0.86) * (1.0 - alpha) + heat * alpha
+    im_prob = Image.fromarray(np.clip(prob_vis, 0, 255).astype(np.uint8), mode="RGB")
+
+    for stem, pil_im in [
+        ("icemap_strip0_radar", im_radar.convert("RGB")),
+        ("icemap_strip0_gt", im_gt),
+        ("icemap_strip0_prob", im_prob),
+    ]:
+        webp_p = os.path.join(stages_dir, f"{stem}.webp")
+        pil_im.save(webp_p, format="WEBP", quality=88)
+        png_p = os.path.join(stages_dir, f"{stem}.png")
+        if os.path.isfile(png_p):
+            os.remove(png_p)
+
+    width_m = float(valid_cols * rg_m)
+    height_m = float(row_local_len * az_m)
+    m_per_px = width_m / float(SZ)
+    return {
+        "strip_id": 0,
+        "row_abs_start": int(90624 + row_local_start),
+        "row_abs_end": int(90624 + row_local_end),
+        "azimuth_rows": int(row_local_len),
+        "range_cols": int(valid_cols),
+        "azimuth_m": height_m,
+        "height_m": height_m,
+        "width_m": width_m,
+        "anisotropy_ratio": float(rg_m / az_m),
+        "display_size_px": SZ,
+        "m_per_px": m_per_px,
+        "scalebar_250m_px": float(250.0 / m_per_px),
+        "val_th": val_th,
+        "gt_pos_pixels_in_window": int(gt_map.sum()),
+        "ens_prob_max": float(ens_map.max()),
+        "ens_prob_mean": float(ens_map[valid].mean()),
+        "radar_image": "data/pipeline_stages/icemap_strip0_radar.webp",
+        "gt_image": "data/pipeline_stages/icemap_strip0_gt.webp",
+        "prob_image": "data/pipeline_stages/icemap_strip0_prob.webp",
+    }
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -989,6 +1221,115 @@ def export_meta_json(auc_table):
 # ──────────────────────────────────────────────────────────────────────────────
 # MAIN PIPELINE
 # ──────────────────────────────────────────────────────────────────────────────
+def export_dataset_summary_json():
+    """Export strip splits, counts, ambiguity breakdown, and model param counts from config/manifest/models."""
+    print("\n[9/9] Exporting dataset_summary.json from config.yaml + split_manifest.json + PyTorch models...")
+    with open(os.path.join(REPO_ROOT, "config.yaml"), "r", encoding="utf-8") as f:
+        cfg = yaml.safe_load(f)["real_dfsar"]
+    with open(os.path.join(PROCESSED_DIR, "split_manifest.json"), "r", encoding="utf-8") as f:
+        manifest = json.load(f)
+
+    by_strip = {}
+    split_ambig = {}
+    for sp in ["train", "val", "test"]:
+        ps = [p for p in manifest["patches"] if p["split"] == sp]
+        pos = sum(int(p["label"]) for p in ps)
+        neg = len(ps) - pos
+        amb = sum(1 for p in ps if 1 <= p["pos_px_count"] <= 4)
+        z0 = sum(1 for p in ps if p["pos_px_count"] == 0)
+        split_ambig[sp] = {
+            "patches": len(ps),
+            "positives": pos,
+            "negatives": neg,
+            "prevalence": float(pos / len(ps)),
+            "zero_neg": z0,
+            "ambig_1_4": amb,
+            "ambig_pct_total": float(100.0 * amb / len(ps)),
+            "ambig_pct_neg": float(100.0 * amb / neg),
+            "clean_total": z0 + pos,
+        }
+
+    for p in manifest["patches"]:
+        s = int(p["strip_id"])
+        d = by_strip.setdefault(s, {
+            "strip_id": s,
+            "split": p["split"],
+            "row_abs_start": int(p["row_abs"]),
+            "row_abs_end": int(p["row_abs"]),
+            "patches": 0,
+            "positives": 0,
+            "ambig_1_4": 0,
+            "zero_neg": 0,
+        })
+        d["row_abs_start"] = min(d["row_abs_start"], int(p["row_abs"]))
+        d["row_abs_end"] = max(d["row_abs_end"], int(p["row_abs"]) + int(cfg["patch_size"]))
+        d["patches"] += 1
+        d["positives"] += int(p["label"])
+        if 1 <= p["pos_px_count"] <= 4:
+            d["ambig_1_4"] += 1
+        elif p["pos_px_count"] == 0:
+            d["zero_neg"] += 1
+
+    strips_list = []
+    for s in sorted(by_strip.keys()):
+        d = by_strip[s]
+        d["pos_rate"] = float(d["positives"] / d["patches"]) if d["patches"] else 0.0
+        strips_list.append(d)
+
+    total_patches = sum(split_ambig[sp]["patches"] for sp in ["train", "val", "test"])
+    total_pos = sum(split_ambig[sp]["positives"] for sp in ["train", "val", "test"])
+    total_amb = sum(split_ambig[sp]["ambig_1_4"] for sp in ["train", "val", "test"])
+    total_z0 = sum(split_ambig[sp]["zero_neg"] for sp in ["train", "val", "test"])
+
+    with open(os.path.join(REPORTS_DIR, "training_summary.json"), "r", encoding="utf-8") as f:
+        ts_meta = json.load(f)
+    ts_params = {r["model"]: int(r["params"]) for r in ts_meta.get("primary", []) if "params" in r}
+    unet = IceUNet(in_channels=3, base_ch=24)
+
+    payload = {
+        "scene_id": manifest["scene_id"],
+        "config": {
+            "active_rows": list(cfg["active_rows"]),
+            "patch_size": int(cfg["patch_size"]),
+            "stride": int(cfg["stride"]),
+            "n_strips": int(cfg["grid_size"][1]),
+            "buffer_pixels": int(cfg["buffer_pixels"]),
+            "val_strips": list(cfg["val_strips"]),
+            "test_strips": list(cfg["test_strips"]),
+            "train_strips": [s for s in range(int(cfg["grid_size"][1])) if s not in cfg["val_strips"] and s not in cfg["test_strips"]],
+            "multilook_window": int(cfg["multilook_window"]),
+            "cpr_threshold": float(cfg["cpr_threshold"]),
+            "dop_threshold": float(cfg["dop_threshold"]),
+            "min_positive_pixels": int(cfg["min_positive_pixels"]),
+            "input_channels": list(cfg["input_channels"]),
+        },
+        "counts": split_ambig,
+        "total": {
+            "patches": total_patches,
+            "positives": total_pos,
+            "negatives": total_patches - total_pos,
+            "prevalence": float(total_pos / total_patches),
+            "ambig_1_4": total_amb,
+            "zero_neg": total_z0,
+        },
+        "strips": strips_list,
+        "model_params": {
+            "CustomCNN": int(ts_params.get("CustomCNN", sum(p.numel() for p in CustomCNN(3, 1).parameters()))),
+            "ResNet_scratch": int(ts_params.get("ResNet_scratch", 11177025)),
+            "ResNet_pretrained_trainable": int(ts_params.get("ResNet_pretrained", 10503361)),
+            "ResNet_pretrained_total": int(ts_params.get("ResNet_scratch", 11177025)),
+            "IceUNet": int(sum(p.numel() for p in unet.parameters())),
+            "LogisticRegression_features": 3,
+            "DecisionTree_features": 3,
+        },
+    }
+    out_file = os.path.join(OUTPUT_BASE, "dataset_summary.json")
+    with open(out_file, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2)
+    print(f"  -> Saved {out_file} ({os.path.getsize(out_file)/1024:.1f} KB)")
+    return payload
+
+
 def export_segmentation_uncertainty():
     """Export precomputed Block 2 (U-Net) & Block 3 (Uncertainty, Optuna, Pruning) JSON + PNGs."""
     import shutil
@@ -1024,6 +1365,15 @@ def export_segmentation_uncertainty():
         "pruning_unified": load_j("pruning_unified.json"),
         "georef_10fold": load_j("georef_10fold.json"),
         "georef_summary": load_j("georef_summary.json"),
+        "training_summary": load_j("training_summary.json"),
+        "baseline_results": load_j("baseline_results.json"),
+        "circularity_ablation": load_j("circularity_ablation.json"),
+        "ssl_label_efficiency": load_j("ssl_label_efficiency.json"),
+        "label_efficiency_fairness": load_j("label_efficiency_fairness.json"),
+        "pixel_metrics_deduped": load_j("pixel_metrics_deduped.json"),
+        "pixel_metrics_hardened": load_j("pixel_metrics_hardened.json"),
+        "pruning_repeat_summary": load_j("pruning_repeat_summary.json"),
+        "uncertainty_hardened": load_j("uncertainty_hardened.json"),
     }
     out_file = os.path.join(OUTPUT_BASE, "segmentation_uncertainty.json")
     with open(out_file, "w", encoding="utf-8") as f:
@@ -1062,8 +1412,9 @@ def main():
     # 8. Meta JSON
     export_meta_json(auc_table)
 
-    # 9. Segmentation & Uncertainty (Blocks 2 & 3)
+    # 9. Segmentation & Uncertainty (Blocks 2 & 3) + Dataset Summary
     export_segmentation_uncertainty()
+    export_dataset_summary_json()
 
     # Verification of sizes
     total_bytes = 0

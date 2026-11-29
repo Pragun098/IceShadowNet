@@ -1,0 +1,322 @@
+{
+  "scene_id": "ch2_sar_ncxl_20260308t062017233",
+  "config": {
+    "active_rows": [
+      90624,
+      319812
+    ],
+    "patch_size": 64,
+    "stride": 32,
+    "n_strips": 20,
+    "buffer_pixels": 256,
+    "val_strips": [
+      2,
+      6,
+      17
+    ],
+    "test_strips": [
+      0,
+      8,
+      15
+    ],
+    "train_strips": [
+      1,
+      3,
+      4,
+      5,
+      7,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      16,
+      18,
+      19
+    ],
+    "multilook_window": 7,
+    "cpr_threshold": 1.0,
+    "dop_threshold": 0.13,
+    "min_positive_pixels": 5,
+    "input_channels": [
+      "hh",
+      "hv",
+      "vv"
+    ]
+  },
+  "counts": {
+    "train": {
+      "patches": 9828,
+      "positives": 1614,
+      "negatives": 8214,
+      "prevalence": 0.16422466422466422,
+      "zero_neg": 4972,
+      "ambig_1_4": 3242,
+      "ambig_pct_total": 32.987382987382986,
+      "ambig_pct_neg": 39.469198928658386,
+      "clean_total": 6586
+    },
+    "val": {
+      "patches": 2040,
+      "positives": 335,
+      "negatives": 1705,
+      "prevalence": 0.1642156862745098,
+      "zero_neg": 895,
+      "ambig_1_4": 810,
+      "ambig_pct_total": 39.705882352941174,
+      "ambig_pct_neg": 47.50733137829912,
+      "clean_total": 1230
+    },
+    "test": {
+      "patches": 2018,
+      "positives": 332,
+      "negatives": 1686,
+      "prevalence": 0.1645193260654113,
+      "zero_neg": 880,
+      "ambig_1_4": 806,
+      "ambig_pct_total": 39.94053518334985,
+      "ambig_pct_neg": 47.805456702253856,
+      "clean_total": 1212
+    }
+  },
+  "total": {
+    "patches": 13886,
+    "positives": 2281,
+    "negatives": 11605,
+    "prevalence": 0.16426616736281147,
+    "ambig_1_4": 4858,
+    "zero_neg": 6747
+  },
+  "strips": [
+    {
+      "strip_id": 0,
+      "split": "test",
+      "row_abs_start": 90624,
+      "row_abs_end": 101824,
+      "patches": 658,
+      "positives": 132,
+      "ambig_1_4": 158,
+      "zero_neg": 368,
+      "pos_rate": 0.2006079027355623
+    },
+    {
+      "strip_id": 1,
+      "split": "train",
+      "row_abs_start": 102368,
+      "row_abs_end": 113280,
+      "patches": 680,
+      "positives": 179,
+      "ambig_1_4": 309,
+      "zero_neg": 192,
+      "pos_rate": 0.26323529411764707
+    },
+    {
+      "strip_id": 2,
+      "split": "val",
+      "row_abs_start": 113824,
+      "row_abs_end": 124736,
+      "patches": 680,
+      "positives": 224,
+      "ambig_1_4": 339,
+      "zero_neg": 117,
+      "pos_rate": 0.32941176470588235
+    },
+    {
+      "strip_id": 3,
+      "split": "train",
+      "row_abs_start": 125280,
+      "row_abs_end": 136512,
+      "patches": 700,
+      "positives": 45,
+      "ambig_1_4": 175,
+      "zero_neg": 480,
+      "pos_rate": 0.06428571428571428
+    },
+    {
+      "strip_id": 4,
+      "split": "train",
+      "row_abs_start": 136480,
+      "row_abs_end": 147968,
+      "patches": 716,
+      "positives": 36,
+      "ambig_1_4": 155,
+      "zero_neg": 525,
+      "pos_rate": 0.05027932960893855
+    },
+    {
+      "strip_id": 5,
+      "split": "train",
+      "row_abs_start": 147936,
+      "row_abs_end": 159104,
+      "patches": 696,
+      "positives": 80,
+      "ambig_1_4": 382,
+      "zero_neg": 234,
+      "pos_rate": 0.11494252873563218
+    },
+    {
+      "strip_id": 6,
+      "split": "val",
+      "row_abs_start": 159648,
+      "row_abs_end": 170560,
+      "patches": 680,
+      "positives": 69,
+      "ambig_1_4": 293,
+      "zero_neg": 318,
+      "pos_rate": 0.10147058823529412
+    },
+    {
+      "strip_id": 7,
+      "split": "train",
+      "row_abs_start": 171104,
+      "row_abs_end": 182016,
+      "patches": 680,
+      "positives": 38,
+      "ambig_1_4": 285,
+      "zero_neg": 357,
+      "pos_rate": 0.05588235294117647
+    },
+    {
+      "strip_id": 8,
+      "split": "test",
+      "row_abs_start": 182560,
+      "row_abs_end": 193472,
+      "patches": 680,
+      "positives": 70,
+      "ambig_1_4": 367,
+      "zero_neg": 243,
+      "pos_rate": 0.10294117647058823
+    },
+    {
+      "strip_id": 9,
+      "split": "train",
+      "row_abs_start": 194016,
+      "row_abs_end": 205248,
+      "patches": 700,
+      "positives": 65,
+      "ambig_1_4": 268,
+      "zero_neg": 367,
+      "pos_rate": 0.09285714285714286
+    },
+    {
+      "strip_id": 10,
+      "split": "train",
+      "row_abs_start": 205216,
+      "row_abs_end": 216704,
+      "patches": 716,
+      "positives": 174,
+      "ambig_1_4": 283,
+      "zero_neg": 259,
+      "pos_rate": 0.2430167597765363
+    },
+    {
+      "strip_id": 11,
+      "split": "train",
+      "row_abs_start": 216672,
+      "row_abs_end": 228160,
+      "patches": 716,
+      "positives": 66,
+      "ambig_1_4": 303,
+      "zero_neg": 347,
+      "pos_rate": 0.09217877094972067
+    },
+    {
+      "strip_id": 12,
+      "split": "train",
+      "row_abs_start": 228128,
+      "row_abs_end": 239616,
+      "patches": 716,
+      "positives": 61,
+      "ambig_1_4": 339,
+      "zero_neg": 316,
+      "pos_rate": 0.08519553072625698
+    },
+    {
+      "strip_id": 13,
+      "split": "train",
+      "row_abs_start": 239584,
+      "row_abs_end": 251072,
+      "patches": 716,
+      "positives": 380,
+      "ambig_1_4": 270,
+      "zero_neg": 66,
+      "pos_rate": 0.5307262569832403
+    },
+    {
+      "strip_id": 14,
+      "split": "train",
+      "row_abs_start": 251040,
+      "row_abs_end": 262208,
+      "patches": 696,
+      "positives": 405,
+      "ambig_1_4": 261,
+      "zero_neg": 30,
+      "pos_rate": 0.5818965517241379
+    },
+    {
+      "strip_id": 15,
+      "split": "test",
+      "row_abs_start": 262752,
+      "row_abs_end": 273664,
+      "patches": 680,
+      "positives": 130,
+      "ambig_1_4": 281,
+      "zero_neg": 269,
+      "pos_rate": 0.19117647058823528
+    },
+    {
+      "strip_id": 16,
+      "split": "train",
+      "row_abs_start": 274208,
+      "row_abs_end": 285120,
+      "patches": 680,
+      "positives": 67,
+      "ambig_1_4": 95,
+      "zero_neg": 518,
+      "pos_rate": 0.09852941176470588
+    },
+    {
+      "strip_id": 17,
+      "split": "val",
+      "row_abs_start": 285664,
+      "row_abs_end": 296576,
+      "patches": 680,
+      "positives": 42,
+      "ambig_1_4": 178,
+      "zero_neg": 460,
+      "pos_rate": 0.061764705882352944
+    },
+    {
+      "strip_id": 18,
+      "split": "train",
+      "row_abs_start": 297120,
+      "row_abs_end": 308352,
+      "patches": 700,
+      "positives": 17,
+      "ambig_1_4": 96,
+      "zero_neg": 587,
+      "pos_rate": 0.024285714285714285
+    },
+    {
+      "strip_id": 19,
+      "split": "train",
+      "row_abs_start": 308320,
+      "row_abs_end": 319808,
+      "patches": 716,
+      "positives": 1,
+      "ambig_1_4": 21,
+      "zero_neg": 694,
+      "pos_rate": 0.0013966480446927375
+    }
+  ],
+  "model_params": {
+    "CustomCNN": 618497,
+    "ResNet_scratch": 11177025,
+    "ResNet_pretrained_trainable": 10503361,
+    "ResNet_pretrained_total": 11177025,
+    "IceUNet": 1084681,
+    "LogisticRegression_features": 3,
+    "DecisionTree_features": 3
+  }
+}

@@ -41,6 +41,9 @@ export default {
         md: "var(--radius-md)",
         lg: "var(--radius-lg)",
       },
+      gridTemplateColumns: {
+        20: "repeat(20, minmax(0, 1fr))",
+      },
     },
   },
   plugins: [],

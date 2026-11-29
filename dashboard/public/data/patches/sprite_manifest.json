@@ -1,0 +1,177 @@
+{
+  "total_patches": 2018,
+  "tile_size": 64,
+  "cols": 12,
+  "rows": 12,
+  "per_sheet": 144,
+  "sheet_width": 768,
+  "sheet_height": 768,
+  "n_sheets": 15,
+  "sheets": [
+    {
+      "sheet_idx": 0,
+      "start_patch": 0,
+      "end_patch_exclusive": 144,
+      "count": 144,
+      "files": {
+        "hh": "data/patches/sprite_hh_0.webp",
+        "hv": "data/patches/sprite_hv_0.webp",
+        "vv": "data/patches/sprite_vv_0.webp"
+      }
+    },
+    {
+      "sheet_idx": 1,
+      "start_patch": 144,
+      "end_patch_exclusive": 288,
+      "count": 144,
+      "files": {
+        "hh": "data/patches/sprite_hh_1.webp",
+        "hv": "data/patches/sprite_hv_1.webp",
+        "vv": "data/patches/sprite_vv_1.webp"
+      }
+    },
+    {
+      "sheet_idx": 2,
+      "start_patch": 288,
+      "end_patch_exclusive": 432,
+      "count": 144,
+      "files": {
+        "hh": "data/patches/sprite_hh_2.webp",
+        "hv": "data/patches/sprite_hv_2.webp",
+        "vv": "data/patches/sprite_vv_2.webp"
+      }
+    },
+    {
+      "sheet_idx": 3,
+      "start_patch": 432,
+      "end_patch_exclusive": 576,
+      "count": 144,
+      "files": {
+        "hh": "data/patches/sprite_hh_3.webp",
+        "hv": "data/patches/sprite_hv_3.webp",
+        "vv": "data/patches/sprite_vv_3.webp"
+      }
+    },
+    {
+      "sheet_idx": 4,
+      "start_patch": 576,
+      "end_patch_exclusive": 720,
+      "count": 144,
+      "files": {
+        "hh": "data/patches/sprite_hh_4.webp",
+        "hv": "data/patches/sprite_hv_4.webp",
+        "vv": "data/patches/sprite_vv_4.webp"
+      }
+    },
+    {
+      "sheet_idx": 5,
+      "start_patch": 720,
+      "end_patch_exclusive": 864,
+      "count": 144,
+      "files": {
+        "hh": "data/patches/sprite_hh_5.webp",
+        "hv": "data/patches/sprite_hv_5.webp",
+        "vv": "data/patches/sprite_vv_5.webp"
+      }
+    },
+    {
+      "sheet_idx": 6,
+      "start_patch": 864,
+      "end_patch_exclusive": 1008,
+      "count": 144,
+      "files": {
+        "hh": "data/patches/sprite_hh_6.webp",
+        "hv": "data/patches/sprite_hv_6.webp",
+        "vv": "data/patches/sprite_vv_6.webp"
+      }
+    },
+    {
+      "sheet_idx": 7,
+      "start_patch": 1008,
+      "end_patch_exclusive": 1152,
+      "count": 144,
+      "files": {
+        "hh": "data/patches/sprite_hh_7.webp",
+        "hv": "data/patches/sprite_hv_7.webp",
+        "vv": "data/patches/sprite_vv_7.webp"
+      }
+    },
+    {
+      "sheet_idx": 8,
+      "start_patch": 1152,
+      "end_patch_exclusive": 1296,
+      "count": 144,
+      "files": {
+        "hh": "data/patches/sprite_hh_8.webp",
+        "hv": "data/patches/sprite_hv_8.webp",
+        "vv": "data/patches/sprite_vv_8.webp"
+      }
+    },
+    {
+      "sheet_idx": 9,
+      "start_patch": 1296,
+      "end_patch_exclusive": 1440,
+      "count": 144,
+      "files": {
+        "hh": "data/patches/sprite_hh_9.webp",
+        "hv": "data/patches/sprite_hv_9.webp",
+        "vv": "data/patches/sprite_vv_9.webp"
+      }
+    },
+    {
+      "sheet_idx": 10,
+      "start_patch": 1440,
+      "end_patch_exclusive": 1584,
+      "count": 144,
+      "files": {
+        "hh": "data/patches/sprite_hh_10.webp",
+        "hv": "data/patches/sprite_hv_10.webp",
+        "vv": "data/patches/sprite_vv_10.webp"
+      }
+    },
+    {
+      "sheet_idx": 11,
+      "start_patch": 1584,
+      "end_patch_exclusive": 1728,
+      "count": 144,
+      "files": {
+        "hh": "data/patches/sprite_hh_11.webp",
+        "hv": "data/patches/sprite_hv_11.webp",
+        "vv": "data/patches/sprite_vv_11.webp"
+      }
+    },
+    {
+      "sheet_idx": 12,
+      "start_patch": 1728,
+      "end_patch_exclusive": 1872,
+      "count": 144,
+      "files": {
+        "hh": "data/patches/sprite_hh_12.webp",
+        "hv": "data/patches/sprite_hv_12.webp",
+        "vv": "data/patches/sprite_vv_12.webp"
+      }
+    },
+    {
+      "sheet_idx": 13,
+      "start_patch": 1872,
+      "end_patch_exclusive": 2016,
+      "count": 144,
+      "files": {
+        "hh": "data/patches/sprite_hh_13.webp",
+        "hv": "data/patches/sprite_hv_13.webp",
+        "vv": "data/patches/sprite_vv_13.webp"
+      }
+    },
+    {
+      "sheet_idx": 14,
+      "start_patch": 2016,
+      "end_patch_exclusive": 2018,
+      "count": 2,
+      "files": {
+        "hh": "data/patches/sprite_hh_14.webp",
+        "hv": "data/patches/sprite_hv_14.webp",
+        "vv": "data/patches/sprite_vv_14.webp"
+      }
+    }
+  ]
+}

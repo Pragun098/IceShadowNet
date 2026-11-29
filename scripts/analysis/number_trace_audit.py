@@ -47,6 +47,15 @@ DASHBOARD_SOURCE_MAP = {
     "pruning_unified": "pruning_unified.json",
     "georef_10fold": "georef_10fold.json",
     "georef_summary": "georef_summary.json",
+    "training_summary": "training_summary.json",
+    "baseline_results": "baseline_results.json",
+    "circularity_ablation": "circularity_ablation.json",
+    "ssl_label_efficiency": "ssl_label_efficiency.json",
+    "label_efficiency_fairness": "label_efficiency_fairness.json",
+    "pixel_metrics_deduped": "pixel_metrics_deduped.json",
+    "pixel_metrics_hardened": "pixel_metrics_hardened.json",
+    "pruning_repeat_summary": "pruning_repeat_summary.json",
+    "uncertainty_hardened": "uncertainty_hardened.json",
 }
 
 FORBIDDEN_PHRASES = [

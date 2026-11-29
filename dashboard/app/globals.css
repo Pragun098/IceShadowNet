@@ -134,6 +134,9 @@ html[data-theme="dark"] {
   html {
     scroll-behavior: auto;
   }
+  .reduced-motion-fallback {
+    display: grid !important;
+  }
   *,
   *::before,
   *::after {

@@ -26,10 +26,12 @@ export default function ResultsPage() {
   const lrAuc = lrBaseline ? lrBaseline.roc_auc : 0.7314;
   const lrF1 = lrBaseline ? lrBaseline.f1 : 0.5145;
 
-  const summary = results.summary_by_config;
+  const summary = results.summary_by_config as Record<string, any>;
   const cnnStat = splitMode === 'primary' ? summary.CustomCNN.primary : summary.CustomCNN.clean;
   const scratchStat = splitMode === 'primary' ? summary.ResNet_scratch.primary : summary.ResNet_scratch.clean;
-  const v2aStat = splitMode === 'primary' ? summary.ResNet_pretrained_v2a.primary : summary.ResNet_pretrained_v2a.clean;
+  const v2aStat = summary.ResNet_pretrained_v2a
+    ? (splitMode === 'primary' ? summary.ResNet_pretrained_v2a.primary : summary.ResNet_pretrained_v2a.clean)
+    : summary.ResNet_pretrained[splitMode === 'primary' ? 'primary' : 'clean'];
 
   // Chart configs (ORACLE strictly excluded)
   const chartConfigs = [
@@ -47,20 +49,20 @@ export default function ResultsPage() {
       f1: scratchStat.f1.mean,
       desc: '11.2M params',
     },
-    {
+    ...(summary.ResNet_pretrained_v2a ? [{
       name: 'ResNet_v2a (fixed)',
       auc: v2aStat.roc_auc.mean,
       std: v2aStat.roc_auc.std,
       f1: v2aStat.f1.mean,
       desc: '10.5M params',
-    },
-    {
+    }] : []),
+    ...(summary.ResNet_pretrained_v2b ? [{
       name: 'ResNet_v2b (diff-lr)',
       auc: (splitMode === 'primary' ? summary.ResNet_pretrained_v2b.primary : summary.ResNet_pretrained_v2b.clean).roc_auc.mean,
       std: (splitMode === 'primary' ? summary.ResNet_pretrained_v2b.primary : summary.ResNet_pretrained_v2b.clean).roc_auc.std,
       f1: (splitMode === 'primary' ? summary.ResNet_pretrained_v2b.primary : summary.ResNet_pretrained_v2b.clean).f1.mean,
       desc: '10.5M params',
-    },
+    }] : []),
     {
       name: 'ResNet_orig (buggy)',
       auc: (splitMode === 'primary' ? summary.ResNet_pretrained.primary : summary.ResNet_pretrained.clean).roc_auc.mean,
@@ -459,7 +461,7 @@ export default function ResultsPage() {
                     Best Epoch: <strong className="text-cyan-400">{r.best_epoch}</strong> (patience=5)
                   </div>
                   <div className="space-y-0.5 text-[10px] text-neutral-500 pt-1 border-t border-neutral-900">
-                    {r.curve.map((pt: any) => (
+                    {(r.curve ?? []).map((pt: any) => (
                       <div key={pt.epoch} className="flex justify-between">
                         <span>Ep {pt.epoch}: loss {pt.val_loss.toFixed(3)}</span>
                         <span className="text-neutral-300">val AUC {pt.val_auc.toFixed(3)}</span>
